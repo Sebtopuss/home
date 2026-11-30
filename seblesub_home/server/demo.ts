@@ -40,14 +40,15 @@ export function demoConfig(): Config {
   };
 }
 
-const s = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): EntityState => ({ entity_id, state, attributes });
+const pretty = (id: string) => id.split('.')[1].replace(/^demo_/, '').replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const s = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): EntityState => ({ entity_id, state, attributes: { friendly_name: pretty(entity_id), ...attributes } });
 
 export function demoStates(): EntityState[] {
   const rgb = { supported_color_modes: ['rgb'], brightness: 180, rgb_color: [255, 190, 120] };
   const dim = { supported_color_modes: ['brightness'], brightness: 120 };
   return [
     s('light.demo_couch', 'on', rgb), s('light.demo_spot_2', 'off', dim), s('light.demo_kitchen', 'off', dim),
-    s('light.demo_guest', 'off', rgb), s('light.demo_garden', 'on', dim), s('light.demo_bed_strip', 'off', rgb),
+    s('light.demo_guest', 'off', rgb), s('light.demo_garden', 'on', dim), s('light.demo_bed_strip', 'off', rgb), s('light.demo_porch', 'off', dim),
     s('climate.demo_thermostat', 'heat', { hvac_modes: ['heat', 'off'], temperature: 20.5, current_temperature: 21.2 }),
     s('switch.demo_fan', 'off'), s('input_boolean.demo_night_light', 'off'),
     s('media_player.demo_tv', 'on', { volume_level: 0.18, is_volume_muted: false, source: 'Netflix', source_list: ['HDMI 1', 'Netflix', 'YouTube', 'Plex'], media_title: 'Planet Earth' }),

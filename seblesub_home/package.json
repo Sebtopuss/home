@@ -7,13 +7,17 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "test": "node --test --experimental-strip-types --no-warnings \"test/**/*.test.ts\"",
+    "test": "node --test --experimental-strip-types --no-warnings \"test/**/*.test.ts\" \"web/test/**/*.test.ts\"",
     "start": "node --experimental-strip-types server/main.ts",
-    "demo": "node --experimental-strip-types server/main.ts --demo"
+    "demo": "node --experimental-strip-types server/main.ts --demo",
+    "build": "vite build web",
+    "dev": "vite web"
   },
   "devDependencies": {
     "@fontsource-variable/manrope": "^5.3.0",
     "@preact/preset-vite": "^2.10.6",
+    "@preact/signals": "^2.11.4",
+    "@types/node": "^22.20.7",
     "preact": "^10.29.8",
     "typescript": "^7.0.2",
     "vite": "^8.4.0"
