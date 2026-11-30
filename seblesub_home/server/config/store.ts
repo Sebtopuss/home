@@ -1,0 +1,90 @@
+import { readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { validateConfig, emptyConfig, type Config } from './schema.ts';
+
+export class VersionConflict extends Error {
+  constructor() { super('Settings changed on another phone. Reload and try again.'); }
+}
+
+const KEEP = 10;
+
+function writeAtomic(file: string, data: string) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeFileSync(tmp, data, { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
+export class ConfigStore {
+  readonly dir: string;
+  private current: Config | null = null;
+  private listeners: ((c: Config) => void)[] = [];
+
+  private importPath?: string;
+  private warn: (m: string) => void;
+
+  constructor(dir: string, importPath?: string, warn: (m: string) => void = m => console.warn(m)) {
+    this.dir = dir;
+    this.importPath = importPath;
+    this.warn = warn;
+    mkdirSync(join(dir, 'backups'), { recursive: true });
+  }
+
+  private get file() { return join(this.dir, 'config.json'); }
+
+  load(): Config {
+    if (existsSync(this.file)) {
+      this.current = validateConfig(JSON.parse(readFileSync(this.file, 'utf8')));
+      return this.current;
+    }
+    let initial = emptyConfig();
+    if (this.importPath && existsSync(this.importPath)) {
+      try {
+        initial = { ...validateConfig(JSON.parse(readFileSync(this.importPath, 'utf8'))), version: 1 };
+      } catch (error) {
+        this.warn(`Ignoring ${this.importPath}: ${(error as Error).message}`);
+      }
+    }
+    writeAtomic(this.file, JSON.stringify(initial, null, 2));
+    this.current = initial;
+    return initial;
+  }
+
+  get(): Config { return this.current ?? this.load(); }
+
+  save(next: Config, expectedVersion: number): Config {
+    const current = this.get();
+    if (expectedVersion !== current.version) throw new VersionConflict();
+    const validated = { ...validateConfig({ ...next, version: current.version }), version: current.version + 1 };
+    writeAtomic(join(this.dir, 'backups', `config-${String(current.version).padStart(6, '0')}.json`), JSON.stringify({ savedAt: new Date().toISOString(), config: current }));
+    writeAtomic(this.file, JSON.stringify(validated, null, 2));
+    this.prune();
+    this.current = validated;
+    for (const fn of this.listeners) fn(validated);
+    return validated;
+  }
+
+  backups(): { version: number; savedAt: string }[] {
+    return this.backupFiles().map(f => {
+      const data = JSON.parse(readFileSync(join(this.dir, 'backups', f), 'utf8'));
+      return { version: data.config.version as number, savedAt: data.savedAt as string };
+    }).reverse();
+  }
+
+  restore(version: number): Config {
+    const file = join(this.dir, 'backups', `config-${String(version).padStart(6, '0')}.json`);
+    if (!existsSync(file)) throw new Error('That backup no longer exists.');
+    const old = JSON.parse(readFileSync(file, 'utf8')).config as Config;
+    return this.save(old, this.get().version);
+  }
+
+  onChange(fn: (c: Config) => void) { this.listeners.push(fn); }
+
+  private backupFiles() {
+    return readdirSync(join(this.dir, 'backups')).filter(f => /^config-\d+\.json$/.test(f)).sort();
+  }
+
+  private prune() {
+    const files = this.backupFiles();
+    for (const f of files.slice(0, Math.max(0, files.length - KEEP))) unlinkSync(join(this.dir, 'backups', f));
+  }
+}
