@@ -28,3 +28,4 @@ schema:
   allowed_hosts:
     - str
   owner_password: password
+  pup_companion_key: password?
