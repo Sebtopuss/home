@@ -48,7 +48,7 @@ LAN-only stays (no remote access). Web page, not a native app. Not a replacement
 - `/data` holds settings (last 10 versions kept), sessions, timers, Pup threads.
 - Stack: Node 24 server in TypeScript (type stripping, no build), Preact + Vite front end built in the Docker image, EN/NL, installable to home screen, demo mode with fake devices.
 - Settings (owner only): add device by searching HA entities (type detected, safe default limits: heating 18–22 °C, volume ≤ 60 %, oven 50–250 °C), name, room, audience Guests+owner / Owner only, limits. Rooms, order, quick actions (scene/script), welcome text. "View as guest". First start imports `/homeassistant/seblesub_home/import.json` once.
-- Look: card-based, large tap targets, bottom tabs Home, Rooms, Music, Pup, Settings (when unlocked). Seb picks from light/dark mockups before UI build.
+- Look: card-based, large tap targets, bottom tabs Home, Rooms, Music, Pup, Settings (when unlocked). Seb picks from light/dark mockups before UI build. **Picked: A · Lamplight** (warm neutrals, amber when a light is on; Manrope), 2026-12-01.
 - Pup tab: face, mood, latest line (`sensor.pup_ai_app_thought`), chat thread, pat button. Server-side relay to Pup AI with its own token. Guests: guest-safe Pup, 20 messages / 10 min / phone. Owner: full Pup. Guest chat needs a new Pup AI endpoint `POST /api/companion/chat {message, audience, thread}` (Pup AI source not reachable yet; owner chat uses Pup's existing web chat meanwhile).
 
 ## Security
