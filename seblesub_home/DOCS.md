@@ -1,0 +1,47 @@
+# Seblesub Home 2
+
+A phone-first remote for your house. Guests scan the QR code on the home Wi-Fi and get
+the rooms, lights, heating, music and Pup. You unlock owner mode with a password to see
+everything and to add or change devices from your phone.
+
+## Install
+
+1. In Home Assistant go to **Settings → Add-ons → Add-on store → ⋮ → Repositories** and add
+   `https://github.com/Sebtopuss/home`.
+2. Install **Seblesub Home 2**.
+3. Fill in the options below, then start it.
+
+While you try it out it runs on port **8098**, next to the old Seblesub Home on 8099.
+When you are happy, stop the old add-on and change this add-on's port to 8099 under
+**Network**, so the printed QR code keeps working.
+
+## Options
+
+| Option | What to put there |
+| --- | --- |
+| `allowed_networks` | Your home network, for example `192.168.1.0/24`. Only private networks are accepted. Phones outside it are refused. |
+| `allowed_hosts` | The addresses people type or scan, with port, for example `homeassistant.local:8098` and `192.168.1.87:8098`. Anything else is refused. |
+| `owner_password` | At least 8 characters. Unlocks owner mode (Settings, owner-only devices). Five wrong tries locks it for 15 minutes. |
+| `pup_companion_key` | Optional. Shared key for Pup AI's guest chat endpoint (see `docs/pup-companion-endpoint.md`). Leave empty if you don't have it. |
+
+## Adding devices
+
+Unlock owner mode (the **Owner** link at the bottom of Home), open **Settings** and tap
+**Add a device**. Search for anything in Home Assistant, pick it, choose a room and whether
+guests may use it, then tap **Save**. Every phone updates straight away. Earlier versions of
+your settings are kept under **History** and can be restored.
+
+On first start the add-on imports `/homeassistant/seblesub_home/import.json` if it exists
+and no settings were saved yet.
+
+## Safety
+
+- It only answers on your home network and on the hosts you list. Do not forward its port
+  to the internet.
+- Guests can only use the devices you mark for **Everyone**, and only through fixed controls:
+  heating stays within your limits and volume under your cap.
+- Pup chat for guests is rate-limited to 20 messages per 10 minutes per phone.
+
+## QR code
+
+Point the QR code at `http://<your-ha-address>:<port>/`, using one of your `allowed_hosts`.
