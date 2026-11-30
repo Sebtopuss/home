@@ -2,7 +2,7 @@ name: Seblesub Home 2
 version: 1.0.0-beta.1
 slug: seblesub_home
 description: Phone-first home controls for guests and owner, with Pup.
-url: https://github.com/Sebtopuss/seblesub-home
+url: https://github.com/Sebtopuss/home
 arch:
   - aarch64
   - amd64

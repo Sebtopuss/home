@@ -64,6 +64,6 @@ LAN-only stays (no remote access). Web page, not a native app. Not a replacement
 
 ## Decided
 
-- Delivery: public GitHub repo `Sebtopuss/seblesub-home` installed as an HA add-on repository. The code holds nothing personal (no entity IDs, names, Chaster details).
+- Delivery: public GitHub repo `Sebtopuss/home` installed as an HA add-on repository. The code holds nothing personal (no entity IDs, names, Chaster details).
 - Day-one import file `/homeassistant/seblesub_home/import.json` (mapped read-only).
 - Slideshow kept, owner-only.

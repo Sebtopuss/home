@@ -81,12 +81,14 @@ export function validateConfig(raw: unknown): Config {
   const c = obj(raw, 'Settings');
   onlyKeys(c, ['version', 'rooms', 'devices', 'quickActions', 'welcome', 'pup'], 'Settings');
   const version = Number.isInteger(c.version) && (c.version as number) >= 0 ? c.version as number : fail('Settings version is invalid');
-  const seen = new Set<string>();
-  const unique = (v: string, what: string) => { if (seen.has(v)) fail(`${what} id "${v}" is used twice`); seen.add(v); return v; };
+  // Rooms have their own ids; devices and quick actions share one namespace because /api/action looks up both.
+  const roomSeen = new Set<string>(), controlSeen = new Set<string>();
+  const uniqueIn = (seen: Set<string>) => (v: string, what: string) => { if (seen.has(v)) fail(`${what} id "${v}" is used twice`); seen.add(v); return v; };
+  const uniqueRoom = uniqueIn(roomSeen), unique = uniqueIn(controlSeen);
 
   const rooms = (Array.isArray(c.rooms) ? c.rooms : fail('rooms must be a list')).map((r, i): Room => {
     const o = obj(r, `Room ${i + 1}`); onlyKeys(o, ['id', 'name', 'icon'], `Room ${i + 1}`);
-    return { id: unique(id(o.id, 'Room'), 'Room'), name: name(o.name, 'Room'), icon: text(o.icon ?? 'home', 'Room icon', 30) };
+    return { id: uniqueRoom(id(o.id, 'Room'), 'Room'), name: name(o.name, 'Room'), icon: text(o.icon ?? 'home', 'Room icon', 30) };
   });
   const roomIds = new Set(rooms.map(r => r.id));
 

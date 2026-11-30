@@ -1,0 +1,5 @@
+[
+  {"id":"living-1","entity":"light.fixture_couch","name":"Couch spot","room":"Living room"},
+  {"id":"kitchen-1","entity":"light.fixture_kitchen","name":"Kitchen spot","room":"Kitchen"},
+  {"id":"outdoor","entity":"light.fixture_garden","name":"Outdoor lamp","room":"Outside"}
+]

@@ -129,3 +129,11 @@ test('invalid import file gives empty default config without throwing', () => {
   assert.deepEqual(store.load().devices, emptyConfig().devices);
   assert.equal(warnings.length, 1);
 });
+test('a room and a device may share an id', () => {
+  const c = base(); c.devices[0].id = 'living';
+  assert.equal(validateConfig(c).devices[0].id, 'living');
+});
+test('a device and a quick action may not share an id', () => {
+  const c = base(); c.quickActions[0].id = 'couch';
+  assert.throws(() => validateConfig(c), /used twice/);
+});
