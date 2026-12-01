@@ -44,6 +44,7 @@ function attrsFor(d: Device, s: EntityState): Record<string, AttrValue> {
     }
     case 'tv':
     case 'pc':
+    case 'console':
     case 'media': {
       const vol = num(a.volume_level);
       return {
@@ -116,6 +117,7 @@ export function planAction(d: Device, s: EntityState | undefined, action: string
     }
     case 'tv':
     case 'pc':
+    case 'console':
     case 'media': {
       const cap = limitsOf(d).maxVolume ?? 60;
       if (action === 'volume') return call('media_player', 'volume_set', { volume_level: intIn(value, 0, cap, `Volume is capped at ${cap} %.`) / 100 });
@@ -128,7 +130,7 @@ export function planAction(d: Device, s: EntityState | undefined, action: string
         if (value !== 'off' && value !== 'all' && value !== 'one') bad();
         return call('media_player', 'repeat_set', { repeat: value });
       }
-      if (d.type === 'tv' && action === 'power') return call('media_player', bool(value) ? 'turn_on' : 'turn_off');
+      if ((d.type === 'tv' || d.type === 'console') && action === 'power') return call('media_player', bool(value) ? 'turn_on' : 'turn_off');
       if (d.type === 'tv' && action === 'source') {
         if (typeof value !== 'string' || !strList(a.source_list).includes(value)) bad('That app or input is not available on this TV.');
         return call('media_player', 'select_source', { source: value });

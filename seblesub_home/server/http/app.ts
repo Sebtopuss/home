@@ -12,7 +12,7 @@ import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_R
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
 import { Alarms, wakeCalls } from '../devices/alarm.ts';
-import { resolveTvLink, tvLinkAttrs, resolvePc, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
+import { resolveTvLink, tvLinkAttrs, resolvePc, resolveConsole, consoleAttrs, planConsole, type ConsoleParts, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
 import type { DeviceView } from '../devices/adapters.ts';
 import { buildView, type PupState } from '../devices/view.ts';
 import { checkRequest, clientIp, RateLimiter } from './guards.ts';
@@ -67,6 +67,7 @@ export function createApp(deps: AppDeps): Server {
   let appliances = new Map<string, Parts>();
   let tvLinks = new Map<string, TvLink>();
   let pcs = new Map<string, PcParts>();
+  let consoles = new Map<string, ConsoleParts>();
   let climates = new Map<string, RoomClimate>();
   let climateLog = '';
   const refreshOvens = async () => {
@@ -75,13 +76,14 @@ export function createApp(deps: AppDeps): Server {
     if (!ha.connected) return;
     try {
       const rows = await ha.listEntities();
-      const nextTv = new Map<string, TvLink>(), nextPc = new Map<string, PcParts>(), nextClimate = new Map<string, RoomClimate>();
+      const nextTv = new Map<string, TvLink>(), nextPc = new Map<string, PcParts>(), nextConsole = new Map<string, ConsoleParts>(), nextClimate = new Map<string, RoomClimate>();
       for (const d of config.devices) {
         if (d.type === 'tv') { const l = resolveTvLink(d.entity, rows); if (l) nextTv.set(d.id, l); }
         if (d.type === 'pc') nextPc.set(d.id, resolvePc(d.entity, rows));
+        if (d.type === 'console') nextConsole.set(d.id, resolveConsole(d.entity, rows));
       }
       for (const r of config.rooms) { const c = resolveRoomClimate(r, rows); if (c.temp || c.humidity) nextClimate.set(r.id, c); }
-      tvLinks = nextTv; pcs = nextPc; climates = nextClimate;
+      tvLinks = nextTv; pcs = nextPc; consoles = nextConsole; climates = nextClimate;
       const log = config.rooms.map(r => `${r.id}: ${climates.get(r.id)?.temp ?? '–'} / ${climates.get(r.id)?.humidity ?? '–'}`).join('; ');
       if (log !== climateLog) { climateLog = log; console.log(`Room climate sensors: ${log}`); }
       const nextOvens = new Map<string, OvenParts>();
@@ -121,6 +123,7 @@ export function createApp(deps: AppDeps): Server {
     ...[...appliances.values()].flatMap(o => Object.values(o.parts)),
     ...[...tvLinks.values()].flatMap(l => Object.values(l.parts)),
     ...[...pcs.values()].flatMap(p => [p.perf, p.discord].filter((x): x is string => !!x)),
+    ...[...consoles.values()].flatMap(p => [p.remote, p.free, p.total, ...Object.values(p.account)].filter((x): x is string => !!x)),
     ...[...climates.values()].flatMap(c => [c.temp, c.humidity].filter((x): x is string => !!x)),
   ]);
   watchAll(store.get());
@@ -155,6 +158,14 @@ export function createApp(deps: AppDeps): Server {
       const p = pcs.get(d.id);
       if (!p) return undefined;
       return v.available ? { ...v, attrs: { ...v.attrs, ...pcAttrs(p, get) } } : { ...v, available: true, state: 'off', attrs: pcAttrs(p, get) };
+    }
+    if (d.type === 'console') {
+      const p = consoles.get(d.id);
+      if (!p) return undefined;
+      const ca = consoleAttrs(p, get);
+      // When HA cannot reach the console, the Xbox account still says whether you're online and what you play.
+      if (v.available) return { ...v, attrs: { ...v.attrs, ...ca } };
+      return ca.gamer ? { ...v, available: true, state: 'unreachable', attrs: ca } : undefined;
     }
     const attrs = v.available ? extraAttrs(d) : undefined;
     return attrs ? { ...v, attrs } : undefined;
@@ -402,6 +413,14 @@ export function createApp(deps: AppDeps): Server {
           const p = pcs.get(device.id);
           if (!p) { void refreshOvens(); throw new HttpError(409, 'PC details are still loading. Try again in a moment.'); }
           const call = planPc(p, body.action, body.value, role === 'owner');
+          await ha.callService(call.domain, call.service, call.data);
+          return json(res, 200, { ok: true });
+        }
+        if (device?.type === 'console' && ['unavailable', 'unknown', undefined].includes(ha.get(device.entity)?.state)) throw new HttpError(409, 'Home Assistant can’t reach the Xbox right now.');
+        if (device?.type === 'console' && body.action === 'button') {
+          const p = consoles.get(device.id);
+          if (!p) { void refreshOvens(); throw new HttpError(409, 'Xbox details are still loading. Try again in a moment.'); }
+          const call = planConsole(p, body.action, body.value);
           await ha.callService(call.domain, call.service, call.data);
           return json(res, 200, { ok: true });
         }

@@ -89,6 +89,14 @@ export function Home({ v }: { v: ViewModel }) {
       <h1 class="hi">{greeting()}.</h1>
       <p class="sub">{v.welcome[lang.value] || v.welcome.en}</p>
 
+      {v.pup.enabled && (
+        <a class="pupbar" href="#/pup" aria-label={t('Chat with Pup')}>
+          <PupAvatar avatar={v.pup.avatar} size={40} />
+          <span class="pupbar-text"><b>Pup{v.pup.mood ? <small> · {t(v.pup.mood)}</small> : null}</b><span>{v.pup.line ?? t('Ask me anything about the house.')}</span></span>
+          <span class="pill small primary">{t('Chat')}</span>
+        </a>
+      )}
+
 
       <HappeningNow v={v} />
 
@@ -115,10 +123,6 @@ export function Home({ v }: { v: ViewModel }) {
           </div>
         )}
       </section>
-
-      {v.pup.enabled && v.pup.line && (
-        <a class="card pupnote" href="#/pup"><PupAvatar avatar={v.pup.avatar} size={64} /><p><b>Pup{v.pup.mood ? ` · ${v.pup.mood}` : ''}</b><span>{v.pup.line}</span></p></a>
-      )}
 
       <OwnerSheet open={owner} onClose={() => setOwner(false)} />
     </main>

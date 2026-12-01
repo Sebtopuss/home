@@ -135,3 +135,13 @@ test('guest alarm pauses the motion automation, and cancelling brings it back', 
   assert.equal(cancel.status, 200);
   assert.deepEqual(ha.calls.at(-1), { domain: 'automation', service: 'turn_on', data: { entity_id: 'automation.demo_guest_motion_lights' } }, 'remembers it was on before the first set');
 });
+
+test('Xbox controller buttons go to its remote; unknown buttons are refused', async () => {
+  const s = await guest();
+  await until(async () => (await call('POST', '/api/action', { ...s, body: { device: 'xbox', action: 'button', value: 'A' } })).status === 200);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.demo_xbox', command: 'A' } });
+  assert.equal((await call('POST', '/api/action', { ...s, body: { device: 'xbox', action: 'button', value: 'Shutdown' } })).status, 400);
+  const off = await call('POST', '/api/action', { ...s, body: { device: 'xbox', action: 'power', value: false } });
+  assert.equal(off.status, 200, off.text);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'media_player', service: 'turn_off', data: { entity_id: 'media_player.demo_xbox' } });
+});

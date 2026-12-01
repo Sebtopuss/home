@@ -44,7 +44,8 @@ owner-only and asks first.
 
 **Found automatically:** a TV's wake-on-LAN button and MQTT companion device (matched by the TV's
 network address), a PC's HASS.Agent buttons and sensors (matched by the PC's name; add the PC by
-its HASS.Agent media player and pick "PC"), and each room's temperature and humidity (from sensors
+its HASS.Agent media player and pick "PC"), an Xbox's remote, storage and signed-in account (add the
+console's media player and pick "Game console"), and each room's temperature and humidity (from sensors
 in the Home Assistant area with the same name, such as "Study room" for "Study"). The add-on log
 lists which climate sensors it picked per room.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.7
+
+- Xbox (new "Game console" type): power, what's playing, play/pause, and a controller with d-pad,
+  A/B/X/Y, Xbox, View and Menu buttons. Your Xbox account shows whether you're online and what
+  you're playing, even when Home Assistant can't reach the console. Storage and gamerscore are under
+  "Xbox details".
+- Home: Pup's latest thought is now one tidy row under the greeting with a Chat button, instead of
+  loose text at the bottom.
+
 ## 1.0.0-beta.6
 
 - Room climate no longer picks up the fridge's inside temperature; a room's thermostat or weather

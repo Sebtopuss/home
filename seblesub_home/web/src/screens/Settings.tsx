@@ -8,7 +8,7 @@ import { Sheet, Toggle } from '../ui.tsx';
 
 const TYPE_LABEL: Record<DeviceType, string> = {
   light: 'Light', switch: 'Switch', fan: 'Fan', climate: 'Heating', tv: 'TV', media: 'Speaker', vacuum: 'Vacuum',
-  scene: 'Scene', script: 'Script', sensor: 'Reading', binary_sensor: 'Open/closed sensor', oven: 'Oven (Home Connect)', dishwasher: 'Dishwasher (Home Connect)', printer: '3D printer', pc: 'PC (HASS.Agent)', alarm: 'Wake-up alarm (pauses this motion automation)',
+  scene: 'Scene', script: 'Script', sensor: 'Reading', binary_sensor: 'Open/closed sensor', oven: 'Oven (Home Connect)', dishwasher: 'Dishwasher (Home Connect)', printer: '3D printer', pc: 'PC (HASS.Agent)', console: 'Game console (Xbox)', alarm: 'Wake-up alarm (pauses this motion automation)',
 };
 const typesFor = (entity: string) => DEVICE_TYPES.filter(t => DOMAINS[t].includes(entity.split('.')[0]));
 

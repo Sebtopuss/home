@@ -19,6 +19,7 @@ export function demoConfig(): Config {
       { id: 'heating', entity: 'climate.demo_thermostat', type: 'climate', name: 'Heating', room: 'living', audience: 'guest', limits: { minTemp: 18, maxTemp: 22 } },
       { id: 'fan', entity: 'switch.demo_fan', type: 'fan', name: 'Fan', room: 'living', audience: 'guest' },
       { id: 'tv', entity: 'media_player.demo_tv', type: 'tv', name: 'LG TV', room: 'living', audience: 'guest', limits: { maxVolume: 60 } },
+      { id: 'xbox', entity: 'media_player.demo_xbox', type: 'console', name: 'Xbox', room: 'living', audience: 'guest' },
       { id: 'robot', entity: 'vacuum.demo_robot', type: 'vacuum', name: 'Robot vacuum', room: 'living', audience: 'guest' },
       { id: 'kitchen-spot', entity: 'light.demo_kitchen', type: 'light', name: 'Kitchen spot', room: 'kitchen', audience: 'guest' },
       { id: 'kitchen-speaker', entity: 'media_player.demo_kitchen_speaker', type: 'media', name: 'Kitchen speaker', room: 'kitchen', audience: 'guest', limits: { maxVolume: 60 } },
@@ -92,6 +93,11 @@ export function demoStates(): EntityState[] {
     ...['open_firefox', 'open_steam', 'open_discord', 'volume_up', 'volume_down', 'mute', 'play_pause', 'next_track', 'previous_track', 'show_on_second_monitor'].map(x => s(`button.demo_camputor_pup_pc_${x}`, 'unknown')),
     s('button.demo_camputor_satellite_camputor_satellite_sleep', 'unknown'), s('button.demo_camputor_satellite_camputor_satellite_shutdown', 'unknown'),
     s('sensor.demo_camputor_pup_pc_performance', JSON.stringify({ gpu: 37, vram: 6.4, ollama: true, sampled: 1 })), s('sensor.demo_camputor_pup_discord_voice_state', 'connected'),
+    // An Xbox (console device) and the signed-in Xbox account (a separate device).
+    { entity_id: 'media_player.demo_xbox', state: 'on', attributes: { friendly_name: 'Living room Xbox', media_title: 'Forza Horizon 5', app_name: 'Forza Horizon 5', is_volume_muted: false } },
+    s('remote.demo_xbox', 'on'), s('sensor.demo_xbox_free_space_internal_storage', '214.6', { unit_of_measurement: 'GB' }), s('sensor.demo_xbox_total_space_internal_storage', '802.1', { unit_of_measurement: 'GB' }),
+    s('binary_sensor.demo_gamer', 'on', { friendly_name: 'Sebtopus' }), s('binary_sensor.demo_gamer_in_game', 'on'), s('sensor.demo_gamer_now_playing', 'Forza Horizon 5'),
+    s('sensor.demo_gamer_status', 'Online'), s('sensor.demo_gamer_gamerscore', '11098'), s('sensor.demo_gamer_in_party', '0'), s('sensor.demo_gamer_last_online', '2026-12-01T14:00:00+00:00'),
     // Room climate sensors (found by HA area).
     ...([['living', 21.2, 48], ['kitchen', 20.4, 55], ['guest', 18.9, 51], ['study', 22.6, 41], ['bedroom', 19.1, 57]] as const).flatMap(([a, t, h]) => [
       s(`sensor.demo_${a}_climate_temperature`, String(t), { unit_of_measurement: '°C', device_class: 'temperature' }),
@@ -104,11 +110,16 @@ export function demoStates(): EntityState[] {
 /** The registry bits of the demo house: devices, MACs and areas. */
 export function demoRegistry() {
   const entityDevices: Record<string, string> = { ...demoDevices(), 'media_player.demo_tv': 'demo-tv-device' };
-  for (const x of demoStates()) if (x.entity_id.includes('demo_lg_c1_')) entityDevices[x.entity_id] = 'demo-tv-mqtt';
+  const entityPlatforms: Record<string, string> = {};
+  for (const x of demoStates()) {
+    if (x.entity_id.includes('demo_lg_c1_')) entityDevices[x.entity_id] = 'demo-tv-mqtt';
+    if (x.entity_id.includes('demo_xbox')) { entityDevices[x.entity_id] = 'demo-xbox'; entityPlatforms[x.entity_id] = 'xbox'; }
+    if (x.entity_id.includes('demo_gamer')) { entityDevices[x.entity_id] = 'demo-xbox-account'; entityPlatforms[x.entity_id] = 'xbox'; }
+  }
   const entityAreas: Record<string, string> = {};
   for (const x of demoStates()) { const m = /^sensor\.demo_(\w+?)_climate_/.exec(x.entity_id); if (m) entityAreas[x.entity_id] = m[1]; }
   return {
-    entityDevices, entityAreas,
+    entityDevices, entityAreas, entityPlatforms,
     deviceMacs: { 'demo-tv-device': ['AA:BB:CC:DD:EE:01'], 'demo-tv-mqtt': ['aa:bb:cc:dd:ee:01'] },
     areas: [{ area_id: 'living', name: 'Living room' }, { area_id: 'kitchen', name: 'Kitchen' }, { area_id: 'guest', name: 'Guest room' }, { area_id: 'study', name: 'Study room' }, { area_id: 'bedroom', name: 'Bedroom' }],
   };

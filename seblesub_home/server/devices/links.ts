@@ -159,3 +159,76 @@ export function climateView(c: RoomClimate | undefined, get: Get): { temp: numbe
   const v = (id: string | null) => { const s = id ? get(id) : undefined; const n = ok(s) ? num(s!.state) : null; return n === null ? null : Math.round(n * 10) / 10; };
   return { temp: v(c?.temp ?? null), humidity: c?.humidity ? (v(c.humidity) === null ? null : Math.round(v(c.humidity)!)) : null };
 }
+
+// ── Game console (Xbox) ────────────────────────────────────────────────────────────────────────
+/**
+ * The Xbox integration puts the console (media_player + remote + storage sensors) on one device,
+ * and the signed-in account (online, in game, now playing, gamerscore…) on another. The account is
+ * still known when the console itself is unreachable, so it fills in the popup then.
+ */
+export interface ConsoleParts { remote: string | null; free: string | null; total: string | null; account: Record<string, string>; gamer: string | null }
+export const CONSOLE_BUTTONS = ['A', 'B', 'X', 'Y', 'Up', 'Down', 'Left', 'Right', 'Nexus', 'View', 'Menu'];
+const ACCOUNT_ROLES: [string, string][] = [
+  ['online', 'binary_sensor.%'], ['inGame', 'binary_sensor.%_in_game'], ['playing', 'sensor.%_now_playing'], ['status', 'sensor.%_status'],
+  ['gamerscore', 'sensor.%_gamerscore'], ['party', 'sensor.%_in_party'], ['lastOnline', 'sensor.%_last_online'],
+];
+
+export function resolveConsole(entity: string, rows: EntityInfo[]): ConsoleParts {
+  const me = rows.find(r => r.entity_id === entity);
+  const sameDevice = (r: EntityInfo) => !!me?.device_id && r.device_id === me.device_id && r.entity_id !== entity;
+  const platform = me?.platform ?? null;
+  const ids = new Set(rows.map(r => r.entity_id));
+  const account: Record<string, string> = {};
+  let gamer: string | null = null;
+  // An account is the `<gamertag>` binary sensor that has a sibling `<gamertag>_in_game`.
+  const inGame = rows.find(r => r.domain === 'binary_sensor' && r.entity_id.endsWith('_in_game') && (!platform || r.platform === platform) && ids.has(r.entity_id.slice(0, -'_in_game'.length)));
+  if (inGame) {
+    const prefix = inGame.entity_id.slice('binary_sensor.'.length, -'_in_game'.length);
+    for (const [role, pattern] of ACCOUNT_ROLES) { const id = pattern.replace('%', prefix); if (ids.has(id)) account[role] = id; }
+    gamer = rows.find(r => r.entity_id === `binary_sensor.${prefix}`)?.name ?? null;
+  }
+  return {
+    remote: rows.find(r => r.domain === 'remote' && sameDevice(r))?.entity_id ?? null,
+    free: rows.find(r => sameDevice(r) && /free_space/.test(r.entity_id))?.entity_id ?? null,
+    total: rows.find(r => sameDevice(r) && /total_space/.test(r.entity_id))?.entity_id ?? null,
+    account, gamer,
+  };
+}
+
+const ago = (iso: string, now: number) => {
+  const ms = now - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 0) return null;
+  const m = Math.round(ms / 60_000), h = Math.round(ms / 3_600_000), d = Math.round(ms / 86_400_000);
+  return m < 60 ? `${m} min ago` : h < 48 ? `${h} h ago` : `${d} days ago`;
+};
+
+export function consoleAttrs(p: ConsoleParts, get: Get, now = Date.now()): Record<string, AttrValue> {
+  const a = (role: string) => get(p.account[role] ?? '');
+  const st = (role: string) => { const x = a(role); return ok(x) ? x!.state : null; };
+  const gb = (id: string | null) => { const x = get(id ?? ''); const v = ok(x) ? num(x!.state) : null; if (v === null) return null; const u = String(x!.attributes.unit_of_measurement ?? 'GB'); return Math.round((u === 'MB' ? v / 1024 : u === 'TB' ? v * 1024 : v) * 10) / 10; };
+  const last = st('lastOnline');
+  const labels: string[] = [], values: string[] = [];
+  const add = (l: string, v: string | null) => { if (v) { labels.push(l); values.push(v); } };
+  const free = gb(p.free), total = gb(p.total);
+  add('Storage free', free !== null ? `${free} GB${total !== null ? ` of ${total} GB` : ''}` : null);
+  add('Gamerscore', st('gamerscore'));
+  add('In a party', st('party') === null ? null : Number(st('party')) > 0 ? `Yes (${st('party')})` : 'No');
+  add('Last online', st('online') === 'on' ? null : last ? ago(last, now) : null);
+  return {
+    canRemote: !!p.remote && ok(get(p.remote)),
+    gamer: p.gamer, gamerOnline: st('online') === null ? null : st('online') === 'on',
+    inGame: st('inGame') === null ? null : st('inGame') === 'on',
+    game: st('playing'), presence: st('status'),
+    lastSeen: last ? ago(last, now) : null,
+    infoLabels: labels, infoValues: values,
+  };
+}
+
+export function planConsole(p: ConsoleParts, action: string, value: unknown): ServiceCall {
+  if (action === 'button') {
+    if (typeof value !== 'string' || !CONSOLE_BUTTONS.includes(value)) throw new ActionError(400, 'That control is not allowed.');
+    if (!p.remote) throw new ActionError(409, 'The controller is not available right now.');
+    return { domain: 'remote', service: 'send_command', data: { entity_id: p.remote, command: value } };
+  }
+  throw new ActionError(400, 'That control is not allowed.');
+}

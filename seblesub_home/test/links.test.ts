@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveTvLink, tvLinkAttrs, resolvePc, pcAttrs, planPc, resolveRoomClimate, climateView } from '../server/devices/links.ts';
+import { resolveTvLink, tvLinkAttrs, resolvePc, pcAttrs, planPc, resolveRoomClimate, climateView, resolveConsole, consoleAttrs, planConsole } from '../server/devices/links.ts';
 import type { EntityInfo, EntityState } from '../server/ha/client.ts';
 
 const row = (entity_id: string, extra: Partial<EntityInfo> = {}): EntityInfo => ({ entity_id, name: entity_id, area: null, domain: entity_id.split('.')[0], ...extra });
@@ -52,4 +52,35 @@ test('room climate picks room sensors by area, skipping device internals', () =>
   assert.deepEqual(resolveRoomClimate({ id: 'study', name: 'Study', icon: 'desk' }, rows), { temp: 'sensor.study_temp', humidity: 'sensor.study_humidity' });
   assert.deepEqual(resolveRoomClimate({ id: 'master-bedroom', name: 'Master bedroom', icon: 'moon' }, rows), { temp: 'sensor.bedroom_temp_sensor_temperature', humidity: null });
   assert.deepEqual(climateView({ temp: 'sensor.t', humidity: 'sensor.h' }, id => (id === 'sensor.t' ? st(id, '21.26') : st(id, '48.6'))), { temp: 21.3, humidity: 49 });
+});
+
+test('Xbox: remote and storage from the console device, gamer status from the account', () => {
+  const x = { device_id: 'xbox', platform: 'xbox' }, acc = { device_id: 'acct', platform: 'xbox' };
+  const rows = [
+    row('media_player.attic_xbox', x), row('remote.attic_xbox', x),
+    row('sensor.attic_xbox_free_space_internal_storage', x), row('sensor.attic_xbox_total_space_internal_storage', x),
+    row('binary_sensor.tag', { ...acc, name: 'Sebtopus' }), row('binary_sensor.tag_in_game', acc), row('sensor.tag_now_playing', acc),
+    row('sensor.tag_status', acc), row('sensor.tag_gamerscore', acc), row('sensor.tag_in_party', acc), row('sensor.tag_last_online', acc),
+    row('remote.other_tv', { device_id: 'tv' }),
+  ];
+  const p = resolveConsole('media_player.attic_xbox', rows);
+  assert.equal(p.remote, 'remote.attic_xbox');
+  assert.equal(p.gamer, 'Sebtopus');
+  assert.equal(p.account.playing, 'sensor.tag_now_playing');
+  const states = [
+    st('remote.attic_xbox', 'on'), st('sensor.attic_xbox_free_space_internal_storage', '214.6', { unit_of_measurement: 'GB' }),
+    st('sensor.attic_xbox_total_space_internal_storage', '0.8', { unit_of_measurement: 'TB' }),
+    st('binary_sensor.tag', 'off'), st('binary_sensor.tag_in_game', 'off'), st('sensor.tag_now_playing', 'unknown'),
+    st('sensor.tag_gamerscore', '11098'), st('sensor.tag_in_party', '0'), st('sensor.tag_last_online', '2026-11-01T12:00:00Z'),
+  ];
+  const a = consoleAttrs(p, id => states.find(s => s.entity_id === id), Date.parse('2026-12-01T12:00:00Z'));
+  assert.equal(a.canRemote, true);
+  assert.equal(a.gamerOnline, false);
+  assert.equal(a.game, null);
+  assert.equal(a.lastSeen, '30 days ago');
+  assert.deepEqual(a.infoLabels, ['Storage free', 'Gamerscore', 'In a party', 'Last online']);
+  assert.equal((a.infoValues as string[])[0], '214.6 GB of 819.2 GB');
+  assert.deepEqual(planConsole(p, 'button', 'A'), { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.attic_xbox', command: 'A' } });
+  assert.throws(() => planConsole(p, 'button', 'PowerOff'), /not allowed/);
+  assert.throws(() => planConsole({ ...p, remote: null }, 'button', 'A'), /not available/);
 });

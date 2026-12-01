@@ -5,7 +5,7 @@ import { Sheet, Toggle, Range, IconButton, useAct, useOptimistic } from '../ui.t
 import { openDevice, findDevice, view } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Art, Progress, nowPlaying } from './Media.tsx';
-import { cap, readingText, isOn } from './DeviceCard.tsx';
+import { cap, readingText, isOn, consoleStatus } from './DeviceCard.tsx';
 
 const n = (v: unknown) => (typeof v === 'number' ? v : null);
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -37,6 +37,7 @@ function Body({ d }: { d: DeviceView }) {
     case 'climate': return <ClimateDetail d={d} />;
     case 'tv': return <TvDetail d={d} />;
     case 'pc': return <PcDetail d={d} />;
+    case 'console': return <ConsoleDetail d={d} />;
     case 'media': return <MediaDetail d={d} />;
     case 'vacuum': return <VacuumDetail d={d} />;
     case 'oven': return <OvenDetail d={d} />;
@@ -337,6 +338,67 @@ function PcDetail({ d }: { d: DeviceView }) {
         </>
       )}
       {!online && <p class="hint">{t('The PC is off or asleep. Turn it on at the PC itself.')}</p>}
+    </>
+  );
+}
+
+function ConsoleDetail({ d }: { d: DeviceView }) {
+  const { act, busy } = useAct(d.id);
+  const reachable = d.state !== 'unreachable';
+  const [power, setPower] = useOptimistic(isOn(d));
+  const gamer = s(d.attrs.gamer), game = s(d.attrs.game), presence = s(d.attrs.presence);
+  const np = nowPlaying(d);
+  const press = (b: string) => { buzz(); void act('button', b); };
+  const pad = (b: string, label: string, icon: string) => <IconButton icon={icon} label={t(label)} disabled={busy} onClick={() => press(b)} />;
+  const face = (b: string, cls: string) => <button type="button" class={`face ${cls}`} aria-label={b} disabled={busy} onClick={() => press(b)}>{b}</button>;
+  return (
+    <>
+      {reachable ? (
+        <div class="tv-top">
+          <span>{power ? t('On') : t('Off')}</span>
+          <Toggle on={power} label={t('Power')} onFlip={v => { buzz(); setPower(v); void act('power', v); }} />
+        </div>
+      ) : (
+        <p class="notice"><Icon name="wifi" size={16} />{t('Home Assistant can’t reach the Xbox right now. Turn it on at the console; the controls appear once it connects.')}</p>
+      )}
+      {gamer && (
+        <div class="chips status-chips">
+          <span class="chip">{gamer}: {d.attrs.gamerOnline === true ? t('online') : t('offline')}</span>
+          {game && !(reachable && power && np.title === game) && <span class="chip">{t('Playing')} {game}</span>}
+          {!game && presence && d.attrs.gamerOnline === true && <span class="chip">{presence}</span>}
+        </div>
+      )}
+      {reachable && power && (
+        <>
+          {(np.title || np.app) && (
+            <div class="console-now">
+              <Art d={d} size={64} />
+              <div><b>{np.title ?? np.app}</b>{np.line2 && np.line2 !== np.title && <span>{np.line2}</span>}</div>
+            </div>
+          )}
+          <Transport d={d} act={act} busy={busy} />
+          {d.attrs.canRemote === true && (
+            <>
+              <h3 class="sheet-sub">{t('Controller')}</h3>
+              <div class="pad-layout">
+                <div class="dpad">
+                  {pad('Up', 'Up', 'up')}{pad('Left', 'Left', 'left')}
+                  <span class="dpad-hub" aria-hidden="true" />
+                  {pad('Right', 'Right', 'right')}{pad('Down', 'Down', 'down')}
+                </div>
+                <div class="faces">{face('Y', 'y')}{face('X', 'x')}{face('B', 'b')}{face('A', 'a')}</div>
+              </div>
+              <div class="row-btns center">
+                <button type="button" class="pill small" disabled={busy} onClick={() => press('Nexus')}><Icon name="gamepad" size={16} />{t('Xbox button')}</button>
+                <button type="button" class="pill small" disabled={busy} onClick={() => press('View')}>{t('View')}</button>
+                <button type="button" class="pill small" disabled={busy} onClick={() => press('Menu')}>{t('Menu')}</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {reachable && !power && <p class="hint">{consoleStatus(d)}</p>}
+      <InfoList labels={list(d.attrs.infoLabels)} values={list(d.attrs.infoValues)} title={t('Xbox details')} />
     </>
   );
 }

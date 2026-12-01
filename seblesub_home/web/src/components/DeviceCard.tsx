@@ -17,6 +17,7 @@ export function isOn(d: DeviceView) {
   if (d.type === 'printer') return d.attrs.active === true;
   if (d.type === 'alarm') return typeof d.attrs.until === 'number';
   if (d.type === 'pc') return d.state !== 'off';
+  if (d.type === 'console') return !['off', 'standby', 'unreachable'].includes(d.state);
   if (d.type === 'climate') return d.attrs.action === 'heating' || (d.attrs.action == null && d.state === 'heat');
   return ['on', 'playing', 'cleaning', 'returning'].includes(d.state);
 }
@@ -93,6 +94,19 @@ function Pc({ d }: { d: DeviceView }) {
   return <Card d={d} lit={on} sub={sub}><Icon name="chevron" size={18} /></Card>;
 }
 
+/** Xbox: what's playing, else whether you're online on Xbox. */
+export function consoleStatus(d: DeviceView) {
+  const np = nowPlaying(d);
+  const game = s(d.attrs.game);
+  if (d.state === 'unreachable') return d.attrs.gamerOnline === true ? [t('Online'), game].filter(Boolean).join(' · ') : [t('Not reachable'), s(d.attrs.lastSeen) ? `${t('last online')} ${t(String(d.attrs.lastSeen))}` : null].filter(Boolean).join(' · ');
+  if (!isOn(d)) return t('Off');
+  return np.title ?? game ?? np.app ?? t('On');
+}
+
+function Console({ d }: { d: DeviceView }) {
+  return <Card d={d} lit={isOn(d)} sub={consoleStatus(d)}><Icon name="chevron" size={18} /></Card>;
+}
+
 function Vacuum({ d }: { d: DeviceView }) {
   const bat = n(d.attrs.battery);
   return <Card d={d} lit={isOn(d)} sub={[cap(s(d.attrs.status) ?? d.state), bat !== null ? `${bat}%` : null].filter(Boolean).join(' · ')}><Icon name="chevron" size={18} /></Card>;
@@ -139,6 +153,7 @@ export function DeviceCard({ d }: { d: DeviceView }) {
     case 'climate': return <Climate d={d} />;
     case 'tv': case 'media': return <Player d={d} />;
     case 'pc': return <Pc d={d} />;
+    case 'console': return <Console d={d} />;
     case 'vacuum': return <Vacuum d={d} />;
     case 'oven': return <Oven d={d} />;
     case 'dishwasher': return <Appliance d={d} sub={dishwasherStatus(d)} />;
