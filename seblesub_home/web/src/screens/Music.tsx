@@ -15,7 +15,7 @@ const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not supported */
 /** Covers come through our server; a missing one becomes a warm tile with the first letter. */
 function Cover({ item, round = false }: { item: Pick<MusicItem, 'name' | 'image'>; round?: boolean }) {
   const [failed, setFailed] = useState(false);
-  const hue = useMemo(() => { let h = 0; for (const c of item.name) h = (h * 31 + c.charCodeAt(0)) % 360; return 18 + (h % 40); }, [item.name]);
+  const hue = useMemo(() => { let h = 0; for (const c of item.name) h = (h * 31 + c.charCodeAt(0)) % 360; return 290 + (h % 50); }, [item.name]);
   const cls = `cover${round ? ' round' : ''}`;
   if (!item.image || failed) return <span class={`${cls} cover-empty`} style={{ '--h': hue }} aria-hidden="true">{item.name.replace(/^the\s+/i, '').charAt(0).toUpperCase()}</span>;
   return <img class={cls} src={`/api/music/img?u=${encodeURIComponent(item.image)}`} alt="" loading="lazy" onError={() => setFailed(true)} />;
@@ -23,7 +23,7 @@ function Cover({ item, round = false }: { item: Pick<MusicItem, 'name' | 'image'
 
 function PlayerArt({ p }: { p: MusicPlayer }) {
   const [failed, setFailed] = useState<string | null>(null);
-  if (!p.art || failed === p.art) return <span class="np-cover cover-empty" style={{ '--h': 30 }}><Icon name="music" size={56} /></span>;
+  if (!p.art || failed === p.art) return <span class="np-cover cover-empty" style={{ '--h': 320 }}><Icon name="music" size={56} /></span>;
   return <img class="np-cover" src={`/api/art/${encodeURIComponent(p.id)}?v=${p.art}`} alt="" onError={() => setFailed(p.art)} />;
 }
 

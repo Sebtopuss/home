@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.11
+
+- New look: black with neon pink. Whatever is on glows pink. The sun button switches to a light
+  version; black is the default.
+- The washroom is now called Bathroom. The import file can rename a room once; renames in Settings stick.
+
 ## 1.0.0-beta.10
 
 - Pup chat waits for slow answers (up to 90 seconds) instead of saying Pup is napping.

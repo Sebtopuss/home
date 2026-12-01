@@ -7,6 +7,8 @@ export const lang = signal<Lang>(guess);
 export function setLang(l: Lang) { lang.value = l; localStorage.setItem('sh-lang', l); document.documentElement.lang = l; }
 
 const nl: Record<string, string> = {
+  'Switch to light': 'Licht thema',
+  'Switch to dark': 'Donker thema',
   'Speakers and TVs': 'Speakers en tv’s',
   'Play on': 'Afspelen op',
   'Pick something below to play on {name}.': 'Kies hieronder iets om af te spelen op {name}.',

@@ -67,7 +67,7 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .dev-head { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .dev-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; flex: none; }
 .card.lit .dev-icon { background: rgb(255 255 255 / .35); }
-:root[data-theme=dark] .card.lit .dev-icon { background: rgb(255 255 255 / .06); }
+:root:not([data-theme=light]) .card.lit .dev-icon { background: rgb(255 255 255 / .06); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .card.lit .dev-icon { background: rgb(255 255 255 / .06); } }
 .dev-name { flex: 1; display: flex; flex-direction: column; }
 .dev-name b { font-size: 16px; line-height: 1.25; overflow-wrap: anywhere; }
@@ -107,7 +107,7 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .card.lit .icon-btn { background: rgb(255 255 255 / .4); border-color: transparent; color: inherit; }
 .card.lit .icon-btn.primary { background: var(--accent); color: var(--on-accent); }
 .card.lit .pill { background: rgb(255 255 255 / .35); border-color: transparent; color: inherit; }
-:root[data-theme=dark] .card.lit .icon-btn, :root[data-theme=dark] .card.lit .pill { background: rgb(255 255 255 / .07); }
+:root:not([data-theme=light]) .card.lit .icon-btn, :root:not([data-theme=light]) .card.lit .pill { background: rgb(255 255 255 / .07); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) .card.lit .icon-btn, :root:not([data-theme=light]) .card.lit .pill { background: rgb(255 255 255 / .07); } }
 
 /* media */
@@ -423,10 +423,10 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 
 .stage { position: relative; overflow: hidden; isolation: isolate; border-radius: 28px; background: var(--surface); border: 1px solid var(--line); padding: 22px 18px 18px; margin-bottom: 22px; }
 .stage-glow { position: absolute; inset: -30%; width: 160%; height: 160%; object-fit: cover; filter: blur(60px) saturate(1.4); opacity: .45; z-index: -1; transition: opacity .6s; }
-:root[data-theme=dark] .stage-glow { opacity: .38; }
+:root:not([data-theme=light]) .stage-glow { opacity: .38; }
 .stage:not(.playing) .stage-glow { opacity: .18; }
 .stage-inner { display: grid; justify-items: center; gap: 14px; max-width: 420px; margin: 0 auto; }
-.np-cover { width: min(70vw, 280px); aspect-ratio: 1; border-radius: 20px; object-fit: cover; box-shadow: 0 24px 50px -18px rgb(40 20 0 / .55); }
+.np-cover { width: min(70vw, 280px); aspect-ratio: 1; border-radius: 20px; object-fit: cover; box-shadow: 0 24px 50px -18px rgb(0 0 0 / .6), var(--glow); }
 .stage-text { text-align: center; display: grid; gap: 2px; max-width: 100%; }
 .stage-text b { font-size: 24px; line-height: 1.2; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .stage-text span { color: var(--muted); font-weight: 600; }
@@ -485,3 +485,7 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
   .stage-text { text-align: left; }
   .stage .transport { justify-content: flex-start; }
 }
+
+/* Neon: whatever is on glows a little. */
+.tile.lit, .card.lit, .quick.on { box-shadow: var(--glow); }
+.pill.primary, .icon-btn.primary, .action-tile.primary, .chip[aria-pressed=true] { box-shadow: var(--glow); }

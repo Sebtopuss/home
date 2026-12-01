@@ -80,14 +80,18 @@ export class ConfigStore {
     const rooms = incoming.rooms.filter(r => !roomIds.has(r.id) && added.some(d => d.room === r.id));
     // Shared heating set in the import file is applied once per room; the owner can change it afterwards.
     const shared = new Map(incoming.rooms.filter(r => r.heatFrom && !seen.has(`heat:${r.id}`)).map(r => [r.id, r.heatFrom!]));
-    const curRooms = cur.rooms.map(r => (shared.has(r.id) && !r.heatFrom && cur.rooms.some(x => x.id === shared.get(r.id)) ? { ...r, heatFrom: shared.get(r.id) } : r));
+    // A new room name in the import file renames that room once; renaming it again in Settings sticks.
+    const names = new Map(incoming.rooms.filter(r => !seen.has(`name:${r.id}:${r.name}`)).map(r => [r.id, r.name]));
+    const curRooms = cur.rooms.map(r => (shared.has(r.id) && !r.heatFrom && cur.rooms.some(x => x.id === shared.get(r.id)) ? { ...r, heatFrom: shared.get(r.id) } : r))
+      .map(r => (names.has(r.id) && names.get(r.id) !== r.name ? { ...r, name: names.get(r.id)! } : r));
     const heatChanged = curRooms.filter((r, i) => r !== cur.rooms[i]).map(r => r.id);
     if (added.length || addedQuick.length || heatChanged.length) {
       this.save({ ...cur, rooms: [...curRooms, ...rooms], devices: [...cur.devices, ...added], quickActions: [...cur.quickActions, ...addedQuick] }, cur.version);
       if (added.length || addedQuick.length) this.warn(`Added ${added.length + addedQuick.length} item(s) from ${this.importPath}: ${[...added, ...addedQuick].map(d => d.id).join(', ')}`);
-      if (heatChanged.length) this.warn(`Shared heating from ${this.importPath}: ${heatChanged.join(', ')}`);
+      if (heatChanged.length) this.warn(`Room changes from ${this.importPath}: ${heatChanged.join(', ')}`);
     }
     for (const r of incoming.rooms) if (r.heatFrom) seen.add(`heat:${r.id}`);
+    for (const r of incoming.rooms) seen.add(`name:${r.id}:${r.name}`);
     for (const d of [...incoming.devices, ...incoming.quickActions, ...cur.devices, ...cur.quickActions]) seen.add(d.id);
     writeAtomic(this.importState, JSON.stringify({ hash, seen: [...seen] }));
   }

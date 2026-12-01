@@ -74,7 +74,7 @@ export function ClimateLine({ c }: { c: { temp: number | null; humidity: number 
 
 export function Home({ v }: { v: ViewModel }) {
   const [owner, setOwner] = useState(false);
-  const nextTheme = theme.value === 'auto' ? 'dark' : theme.value === 'dark' ? 'light' : 'auto';
+  const nextTheme = theme.value === 'light' ? 'dark' : 'light';
   return (
     <main class="screen">
       <div class="topbar">
@@ -83,8 +83,8 @@ export function Home({ v }: { v: ViewModel }) {
           {v.role === 'owner'
             ? <button type="button" class="owner-btn on" onClick={async () => { try { await api.lock(); say(t('Owner mode locked')); } catch (e) { say(errorText(e)); } }}><Icon name="lock" size={16} />{t('Lock')}</button>
             : <button type="button" class="owner-btn" onClick={() => setOwner(true)}><Icon name="unlock" size={16} />{t('Owner login')}</button>}
-          <button type="button" class="icon-btn small" aria-label={`${t('Theme')}: ${t(theme.value[0].toUpperCase() + theme.value.slice(1))}`} onClick={() => applyTheme(nextTheme)}>
-            <Icon name={theme.value === 'auto' ? 'auto' : theme.value === 'dark' ? 'moon' : 'sun'} size={20} />
+          <button type="button" class="icon-btn small" aria-label={theme.value === 'light' ? t('Switch to dark') : t('Switch to light')} onClick={() => applyTheme(nextTheme)}>
+            <Icon name={theme.value === 'light' ? 'moon' : 'sun'} size={20} />
           </button>
           <button type="button" class="icon-btn small lang" aria-label={t('Language')} onClick={() => setLang(lang.value === 'nl' ? 'en' : 'nl')}>
             {lang.value === 'nl' ? 'EN' : 'NL'}

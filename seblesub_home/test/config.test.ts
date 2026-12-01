@@ -182,3 +182,15 @@ test('import file can set shared heating on an existing room once', () => {
   const s = new ConfigStore(join(dir, 'data'), imp, () => {});
   assert.equal(s.get().rooms.find(r => r.id === 'dining')!.heatFrom, c.rooms[0].id);
 });
+
+test('import file can rename an existing room once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sh-name-'));
+  const imp = join(dir, 'import.json');
+  const c = base();
+  c.rooms.push({ id: 'washroom', name: 'Washroom', icon: 'drop' });
+  writeFileSync(imp, JSON.stringify(c));
+  new ConfigStore(join(dir, 'data'), imp).get();
+  c.rooms[c.rooms.length - 1] = { id: 'washroom', name: 'Bathroom', icon: 'drop' };
+  writeFileSync(imp, JSON.stringify(c));
+  assert.equal(new ConfigStore(join(dir, 'data'), imp, () => {}).get().rooms.find(r => r.id === 'washroom')!.name, 'Bathroom');
+});
