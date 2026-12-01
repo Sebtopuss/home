@@ -169,7 +169,18 @@ export function createApp(deps: AppDeps): Server {
     if (d.type === 'printer') return printerView(p, get);
     return undefined;
   };
-  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor, roomId => (climates.has(roomId) ? climateView(climates.get(roomId), id => ha.get(id)) : undefined));
+  /** Room sensors first; a thermostat or weather entity in the room fills any gap. */
+  const roomClimate = (roomId: string) => {
+    const c = climateView(climates.get(roomId), id => ha.get(id));
+    for (const d of store.get().devices.filter(x => x.room === roomId && (x.type === 'climate' || x.entity.startsWith('weather.')))) {
+      const a = ha.get(d.entity)?.attributes ?? {};
+      const t = Number(d.type === 'climate' ? a.current_temperature : a.temperature), h = Number(d.type === 'climate' ? a.current_humidity : a.humidity);
+      if (c.temp === null && a[d.type === 'climate' ? 'current_temperature' : 'temperature'] != null && Number.isFinite(t)) c.temp = Math.round(t * 10) / 10;
+      if (c.humidity === null && a[d.type === 'climate' ? 'current_humidity' : 'humidity'] != null && Number.isFinite(h)) c.humidity = Math.round(h);
+    }
+    return c.temp === null && c.humidity === null ? undefined : c;
+  };
+  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor, roomClimate);
 
   let pushTimer: NodeJS.Timeout | null = null;
   const pushAll = () => {

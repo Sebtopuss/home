@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.6
+
+- Room climate no longer picks up the fridge's inside temperature; a room's thermostat or weather
+  entity fills in temperature or humidity when the room has no sensor of its own.
+
 ## 1.0.0-beta.5
 
 - TV: turns on with its wake-on-LAN button when it is off, and a "TV details" list shows what its

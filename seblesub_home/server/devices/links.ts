@@ -137,7 +137,7 @@ export function planPc(p: PcParts, action: string, value: unknown, owner: boolea
 
 // ── Room climate ───────────────────────────────────────────────────────────────────────────────
 export interface RoomClimate { temp: string | null; humidity: string | null }
-const NOT_ROOM = /(cpu|soc|gpu|battery|nozzle|_bed_|chamber|oven|cavity|printer|cfs_|max_|target|setpoint|dew|feels|apparent|water|freezer|fridge|chip|internal|processor|camputor|lg_c1|webos|phone|watch|weather|forecast|dishwasher|vacuum|roborock|heat_index|outside_temp_feel)/;
+const NOT_ROOM = /(cpu|soc|gpu|battery|nozzle|_bed_|chamber|oven|cavity|printer|cfs_|max_|target|setpoint|dew|feels|apparent|water|freezer|fridge|refrigerator|chip|internal|processor|camputor|lg_c1|webos|phone|watch|weather|forecast|dishwasher|vacuum|roborock|heat_index|outside_temp_feel)/;
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** Common names for the same place: config room → HA area. */
 const SAME: Record<string, string[]> = { 'master bedroom': ['bedroom'], outside: ['backyard', 'garden', 'outside'], washroom: ['bathroom', 'toilet'], study: ['study room', 'study', 'office'], 'guest bedroom': ['guest bedroom', 'guest room'] };
