@@ -7,6 +7,9 @@ import type { Sessions } from '../auth/sessions.ts';
 import type { HaClient, EntityState, EntityInfo } from '../ha/client.ts';
 import { PupUnavailable, type PupClient, type PupThreads } from '../pup/client.ts';
 import { planAction, ActionError } from '../devices/adapters.ts';
+import { resolveOven, ovenView, planOven, type OvenParts } from '../devices/oven.ts';
+import { readFile } from 'node:fs/promises';
+import { join, normalize, extname, sep } from 'node:path';
 import { buildView, type PupState } from '../devices/view.ts';
 import { checkRequest, clientIp, RateLimiter } from './guards.ts';
 import { serveStatic, SECURITY_HEADERS } from './static.ts';
@@ -21,6 +24,10 @@ export interface AppDeps {
   publicDir: string;
   allowLoopback?: boolean;
   pupEntity?: string;
+  /** Pup's live picture: a sensor whose entity_picture is a /local/… file in HA's www folder. */
+  avatarEntity?: string;
+  wwwDir?: string;
+  fetchExternal?: (url: string, signal: AbortSignal) => Promise<Response>;
 }
 
 class HttpError extends Error {
@@ -30,6 +37,8 @@ class HttpError extends Error {
 
 const COOKIE = 'sh_sid';
 const SUGGESTED: Record<string, DeviceType> = { light: 'light', switch: 'switch', input_boolean: 'switch', fan: 'fan', climate: 'climate', media_player: 'media', vacuum: 'vacuum', scene: 'scene', script: 'script', sensor: 'sensor', weather: 'sensor', binary_sensor: 'binary_sensor' };
+const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const MAX_IMAGE = 4 * 1024 * 1024;
 const PICKABLE = new Set(DEVICE_TYPES.flatMap(t => DOMAINS[t]));
 
 export function createApp(deps: AppDeps): Server {
@@ -40,17 +49,52 @@ export function createApp(deps: AppDeps): Server {
   const clients = new Set<{ res: ServerResponse; sid: string; last: string }>();
   let entityCache: { at: number; rows: EntityInfo[] } | null = null;
 
-  const watchAll = (c: Config) => ha.watch([...c.devices.map(d => d.entity), ...c.quickActions.map(q => q.entity), pupEntity]);
+  const avatarEntity = deps.avatarEntity ?? 'sensor.pup_ai_avatar';
+  const wwwDir = normalize(deps.wwwDir ?? '/homeassistant/www');
+  const fetchExternal = deps.fetchExternal ?? ((url: string, signal: AbortSignal) => fetch(url, { signal, redirect: 'error' }));
+
+  // Ovens: the sibling entities (door, program, setpoint…) are looked up from HA's registry.
+  let ovens = new Map<string, OvenParts>();
+  const refreshOvens = async () => {
+    const list = store.get().devices.filter(d => d.type === 'oven');
+    if (!list.length || !ha.connected) { if (!list.length) ovens = new Map(); return; }
+    try {
+      const rows = await ha.listEntities();
+      const next = new Map<string, OvenParts>();
+      for (const d of list) { const r = resolveOven(d.entity, rows); if (r) next.set(d.id, r); }
+      ovens = next;
+      watchAll(store.get());
+      schedulePush();
+    } catch { /* retried on the next change or reconnect */ }
+  };
+
+  const watchAll = (c: Config) => ha.watch([
+    ...c.devices.map(d => d.entity), ...c.quickActions.map(q => q.entity), pupEntity, avatarEntity,
+    ...[...ovens.values()].flatMap(o => Object.values(o.parts) as string[]),
+  ]);
   watchAll(store.get());
 
   const pupState = (): PupState => {
     const s = ha.get(pupEntity);
     const ok = s && s.state !== 'unknown' && s.state !== 'unavailable';
     const str = (v: unknown) => (typeof v === 'string' && v ? v.slice(0, 300) : null);
-    return { line: ok ? s.state.slice(0, 300) : null, mood: ok ? str(s.attributes.mood) : null, expression: ok ? str(s.attributes.expression) : null, guestChatReady: pup.guestChatReady };
+    const av = ha.get(avatarEntity);
+    const pic = typeof av?.attributes.entity_picture === 'string' ? av.attributes.entity_picture : '';
+    const avatar = pic.startsWith('/local/') ? pic.split('/').slice(-2).join('/').replace(/[^a-z0-9._/-]/gi, '').slice(0, 80) : null;
+    return {
+      line: ok ? s.state.slice(0, 300) : str(av?.attributes.thought),
+      mood: (ok ? str(s.attributes.mood) : null) ?? str(av?.attributes.mood),
+      expression: (ok ? str(s.attributes.expression) : null) ?? (av && av.state !== 'unavailable' ? str(av.state) : null),
+      avatar, guestChatReady: pup.guestChatReady,
+    };
   };
   const roleOf = (sid: string): Audience => (sessions.isOwner(sid) ? 'owner' : 'guest');
-  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState());
+  const extraFor = (d: Config['devices'][number]) => {
+    if (d.type !== 'oven') return undefined;
+    const o = ovens.get(d.id);
+    return o ? ovenView(d, o, id => ha.get(id)) : undefined;
+  };
+  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor);
 
   let pushTimer: NodeJS.Timeout | null = null;
   const pushAll = () => {
@@ -67,8 +111,9 @@ export function createApp(deps: AppDeps): Server {
   };
   const schedulePush = () => { if (!pushTimer) pushTimer = setTimeout(pushAll, 100); };
   ha.addEventListener('state', schedulePush);
-  ha.addEventListener('connection', schedulePush);
-  store.onChange(c => { watchAll(c); schedulePush(); });
+  ha.addEventListener('connection', () => { schedulePush(); void refreshOvens(); });
+  store.onChange(c => { watchAll(c); schedulePush(); void refreshOvens(); });
+  void refreshOvens();
   const keepAlive = setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); pushAll(); void pup.probe(); }, 25_000);
   keepAlive.unref();
   void pup.probe();
@@ -97,6 +142,41 @@ export function createApp(deps: AppDeps): Server {
     if (Object.keys(body).some(k => !keys.includes(k))) throw new HttpError(400, 'That control is not allowed.');
   };
 
+  const image = (res: ServerResponse, type: string, data: Buffer, maxAge: number) => {
+    res.writeHead(200, { ...SECURITY_HEADERS, 'content-type': type, 'cache-control': `private, max-age=${maxAge}`, 'content-length': data.length, 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
+    res.end(data);
+  };
+
+  async function serveAvatar(res: ServerResponse) {
+    const pic = ha.get(avatarEntity)?.attributes.entity_picture;
+    if (typeof pic !== 'string' || !pic.startsWith('/local/')) throw new HttpError(404, 'Pup has no picture right now.');
+    const file = normalize(join(wwwDir, decodeURIComponent(pic.slice(7).split('?')[0])));
+    const type = IMAGE_TYPES[extname(file).toLowerCase()];
+    if (!file.startsWith(wwwDir + sep) || !type) throw new HttpError(404, 'Pup has no picture right now.');
+    let data: Buffer;
+    try { data = await readFile(file); } catch { throw new HttpError(404, 'Pup has no picture right now.'); }
+    if (data.length > MAX_IMAGE) throw new HttpError(404, 'Pup has no picture right now.');
+    image(res, type, data, 3600);
+  }
+
+  async function serveArt(res: ServerResponse, deviceId: string, role: Audience) {
+    const d = store.get().devices.find(x => x.id === deviceId);
+    if (!d || (d.type !== 'tv' && d.type !== 'media') || (d.audience === 'owner' && role !== 'owner')) throw new HttpError(404, 'No artwork.');
+    const pic = ha.get(d.entity)?.attributes.entity_picture;
+    if (typeof pic !== 'string') throw new HttpError(404, 'No artwork.');
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    try {
+      const r = pic.startsWith('/api/') ? await ha.fetchPath(pic, ac.signal) : pic.startsWith('https://') ? await fetchExternal(pic, ac.signal) : null;
+      const type = r?.headers.get('content-type')?.split(';')[0].trim() ?? '';
+      if (!r || !r.ok || !/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(type)) throw new Error();
+      const data = Buffer.from(await r.arrayBuffer());
+      if (data.length > MAX_IMAGE) throw new Error();
+      image(res, type, data, 300);
+    } catch { throw new HttpError(404, 'No artwork.'); }
+    finally { clearTimeout(timer); }
+  }
+
   async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     const ip = clientIp(req);
     if (!apiLimiter.hit(ip)) throw new HttpError(429, 'Please wait a moment.');
@@ -120,6 +200,8 @@ export function createApp(deps: AppDeps): Server {
       return;
     }
     if (method === 'GET' && path === '/api/pup/thread') return json(res, 200, { messages: threads.get(sessions.key(sid)) });
+    if (method === 'GET' && path === '/api/pup/avatar') return serveAvatar(res);
+    if (method === 'GET' && path.startsWith('/api/art/')) return serveArt(res, decodeURIComponent(path.slice(9)), roleOf(sid));
     if (method === 'GET' && path === '/api/view') {
       if (!sessions.isOwner(sid)) throw new HttpError(403, 'Unlock owner mode first.');
       return json(res, 200, viewFor(url.searchParams.get('as') === 'guest' ? 'guest' : 'owner'));
@@ -139,7 +221,7 @@ export function createApp(deps: AppDeps): Server {
           .filter(e => PICKABLE.has(e.domain))
           .filter(e => !q || e.entity_id.includes(q) || e.name.toLowerCase().includes(q) || (e.area ?? '').toLowerCase().includes(q))
           .slice(0, 50)
-          .map(e => ({ ...e, type: SUGGESTED[e.domain] }));
+          .map(({ device_id: _d, ...e }) => ({ ...e, type: e.domain === 'sensor' && /operation_state$/.test(e.entity_id) && /oven/.test(e.entity_id) ? 'oven' : SUGGESTED[e.domain] }));
         return json(res, 200, { entities });
       }
     }
@@ -185,6 +267,13 @@ export function createApp(deps: AppDeps): Server {
         if (!target || typeof body.action !== 'string') throw new HttpError(400, 'That control is not allowed.');
         if (target.audience === 'owner' && role !== 'owner') throw new HttpError(403, 'This control is for the owner.');
         if (!ha.connected) throw new HttpError(503, 'Home Assistant is offline. Try again in a moment.');
+        if (device?.type === 'oven') {
+          const o = ovens.get(device.id);
+          if (!o) { void refreshOvens(); throw new HttpError(409, 'Oven details are still loading. Try again in a moment.'); }
+          const call = planOven(device, o, id => ha.get(id), body.action, body.value);
+          await ha.callService(call.domain, call.service, call.data);
+          return json(res, 200, { ok: true });
+        }
         const plan = device
           ? planAction(device, ha.get(device.entity), body.action, body.value)
           : planAction({ id: quick!.id, entity: quick!.entity, type: quick!.entity.startsWith('scene.') ? 'scene' : 'script', name: quick!.name, room: '', audience: quick!.audience }, ha.get(quick!.entity) ?? ({ entity_id: quick!.entity, state: 'off', attributes: {} } as EntityState), body.action, body.value);

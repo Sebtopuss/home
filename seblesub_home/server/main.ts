@@ -1,4 +1,4 @@
-import { readFileSync, mkdtempSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadOptions, type Options } from './options.ts';
@@ -8,7 +8,7 @@ import { HaClient } from './ha/client.ts';
 import { startFakeHa } from './ha/fake.ts';
 import { PupClient, PupThreads } from './pup/client.ts';
 import { createApp } from './http/app.ts';
-import { demoConfig, demoStates, demoPupFetch } from './demo.ts';
+import { demoConfig, demoStates, demoPupFetch, demoDevices, DEMO_AVATAR } from './demo.ts';
 
 const demo = process.argv.includes('--demo');
 const publicDir = process.env.SEBLESUB_PUBLIC ?? join(import.meta.dirname, '..', 'dist');
@@ -20,11 +20,13 @@ async function main() {
     const port = Number(process.env.PORT ?? 8100);
     const dataDir = mkdtempSync(join(tmpdir(), 'seblesub-demo-'));
     writeFileSync(join(dataDir, 'import.json'), JSON.stringify(demoConfig()));
-    const fake = await startFakeHa(demoStates(), { token: 'demo' });
+    const fake = await startFakeHa(demoStates(), { token: 'demo', entityDevices: demoDevices() });
+    mkdirSync(join(dataDir, 'www', 'pup-ai', 'demo'), { recursive: true });
+    writeFileSync(join(dataDir, 'www', 'pup-ai', 'demo', 'idle.svg'), DEMO_AVATAR);
     const options: Options = { networks: [], hosts: [`127.0.0.1:${port}`, `localhost:${port}`], ownerPassword: 'demo-owner' };
     const ha = new HaClient(fake.url, 'demo');
     const app = createApp({
-      options, ha, publicDir, allowLoopback: true,
+      options, ha, publicDir, allowLoopback: true, wwwDir: join(dataDir, 'www'),
       store: new ConfigStore(dataDir, join(dataDir, 'import.json')),
       sessions: new Sessions(join(dataDir, 'sessions.json'), options.ownerPassword),
       pup: new PupClient('http://demo-pup', demoPupFetch),

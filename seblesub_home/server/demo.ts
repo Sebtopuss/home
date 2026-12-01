@@ -21,6 +21,7 @@ export function demoConfig(): Config {
       { id: 'robot', entity: 'vacuum.demo_robot', type: 'vacuum', name: 'Robot vacuum', room: 'living', audience: 'guest' },
       { id: 'kitchen-spot', entity: 'light.demo_kitchen', type: 'light', name: 'Kitchen spot', room: 'kitchen', audience: 'guest' },
       { id: 'kitchen-speaker', entity: 'media_player.demo_kitchen_speaker', type: 'media', name: 'Kitchen speaker', room: 'kitchen', audience: 'guest', limits: { maxVolume: 60 } },
+      { id: 'oven', entity: 'sensor.demo_oven_operation_state', type: 'oven', name: 'Oven', room: 'kitchen', audience: 'guest', limits: { minTemp: 50, maxTemp: 250 } },
       { id: 'dishwasher', entity: 'binary_sensor.demo_dishwasher_door', type: 'binary_sensor', name: 'Dishwasher door', room: 'kitchen', audience: 'guest' },
       { id: 'guest-light', entity: 'light.demo_guest', type: 'light', name: 'Guest room light', room: 'guest', audience: 'guest' },
       { id: 'night-light', entity: 'input_boolean.demo_night_light', type: 'switch', name: 'Night light', room: 'guest', audience: 'guest' },
@@ -51,10 +52,16 @@ export function demoStates(): EntityState[] {
     s('light.demo_guest', 'off', rgb), s('light.demo_garden', 'on', dim), s('light.demo_bed_strip', 'off', rgb), s('light.demo_porch', 'off', dim),
     s('climate.demo_thermostat', 'heat', { hvac_modes: ['heat', 'off'], temperature: 20.5, current_temperature: 21.2 }),
     s('switch.demo_fan', 'off'), s('input_boolean.demo_night_light', 'off'),
-    s('media_player.demo_tv', 'on', { volume_level: 0.18, is_volume_muted: false, source: 'Netflix', source_list: ['HDMI 1', 'Netflix', 'YouTube', 'Plex'], media_title: 'Planet Earth' }),
-    s('media_player.demo_kitchen_speaker', 'paused', { volume_level: 0.3, media_title: 'Sunday Morning', media_artist: 'Maroon Five' }),
+    s('media_player.demo_tv', 'playing', { volume_level: 0.18, is_volume_muted: false, source: 'Netflix', app_name: 'Netflix', source_list: ['HDMI 1', 'Netflix', 'YouTube', 'Plex', 'Prime Video', 'Disney+', 'Spotify', 'Live TV'], media_title: 'Planet Earth II', media_series_title: 'Islands', entity_picture: '/api/media_player_proxy/media_player.demo_tv?token=demo&cache=1', media_duration: 3000, media_position: 1260, media_position_updated_at: new Date().toISOString() }),
+    s('media_player.demo_kitchen_speaker', 'playing', { volume_level: 0.3, media_title: 'Sunday Morning', media_artist: 'Maroon Five', media_album_name: 'Songs About Jane', entity_picture: '/api/media_player_proxy/media_player.demo_kitchen_speaker?token=demo&cache=2', media_duration: 245, media_position: 61, media_position_updated_at: new Date().toISOString(), shuffle: false, repeat: 'off' }),
     s('media_player.demo_bed_tv', 'off', { source_list: ['Plex', 'Netflix'] }),
-    s('vacuum.demo_robot', 'docked', { battery_level: 100 }),
+    s('vacuum.demo_robot', 'docked', { battery_level: 100, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] }),
+    s('sensor.demo_oven_operation_state', 'ready'), s('sensor.demo_oven_current_oven_cavity_temperature', '24', { unit_of_measurement: '°C' }),
+    s('sensor.demo_oven_door', 'closed'), s('binary_sensor.demo_oven_remote_start', 'on'), s('binary_sensor.demo_oven_local_control', 'off'),
+    s('switch.demo_oven_child_lock', 'off'), s('switch.demo_oven_power', 'on'), s('sensor.demo_oven_program_progress', '0'),
+    s('select.demo_oven_selected_program', 'cooking_oven_program_heating_mode_hot_air', { options: ['cooking_oven_program_heating_mode_hot_air', 'cooking_oven_program_heating_mode_top_bottom_heating', 'cooking_oven_program_heating_mode_pizza_setting', 'cooking_oven_program_heating_mode_hot_air_grilling', 'cooking_oven_program_heating_mode_keep_warm'] }),
+    s('number.demo_oven_setpoint_temperature', '180', { min: 30, max: 275 }), s('button.demo_oven_stop_program', 'unknown'),
+    s('sensor.pup_ai_avatar', 'idle', { entity_picture: '/local/pup-ai/demo/idle.svg', mood: 'curious', thought: 'The Roborock and I are not on speaking terms.' }),
     s('binary_sensor.demo_dishwasher_door', 'off'),
     s('sensor.demo_outside_temp', '8.4', { unit_of_measurement: '°C' }),
     s('script.demo_goodnight', 'off'), s('script.demo_all_off', 'off'),
@@ -62,6 +69,12 @@ export function demoStates(): EntityState[] {
     s('sensor.pup_ai_app_thought', 'The Roborock and I are not on speaking terms.', { mood: 'curious', expression: 'side-eye' }),
   ];
 }
+
+/** Every demo oven entity belongs to one invented device, like Home Connect does it. */
+export const demoDevices = (): Record<string, string> => Object.fromEntries(demoStates().filter(x => x.entity_id.includes('demo_oven')).map(x => [x.entity_id, 'demo-oven-device']));
+
+/** Stand-in for Pup AI's dashboard avatar (the real one is a PNG in HA's www folder). */
+export const DEMO_AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M18 20 32 44 14 46Z" fill="#5d6673"/><path d="M82 20 68 44 86 46Z" fill="#5d6673"/><circle cx="50" cy="56" r="34" fill="#7b8592"/><path d="M50 30c-14 0-22 14-22 28 0 14 10 24 22 24s22-10 22-24c0-14-8-28-22-28z" fill="#f4f1eb"/><circle cx="39" cy="52" r="5" fill="#2a6fb0"/><circle cx="61" cy="52" r="5" fill="#2a6fb0"/><circle cx="40.5" cy="50.5" r="1.5" fill="#fff"/><circle cx="62.5" cy="50.5" r="1.5" fill="#fff"/><ellipse cx="50" cy="64" rx="6" ry="4.5" fill="#1b130b"/><path d="M44 72q6 5 12 0" stroke="#1b130b" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 30q24-22 48 0" stroke="#e8930c" stroke-width="7" fill="none" stroke-linecap="round"/></svg>`;
 
 const REPLIES = [
   'Woof! Top left kitchen cupboard. You did not hear it from me.',

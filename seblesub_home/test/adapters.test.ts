@@ -99,13 +99,13 @@ test('toView: missing entity is unavailable', () => {
 });
 test('toView: light attrs are limited to the listed keys', () => {
   const v = toView(light, st('light.demo', 'on', { brightness: 128, supported_color_modes: ['rgb'], rgb_color: [1, 2, 3], secret: 'x', friendly_name: 'X' }));
-  assert.deepEqual(Object.keys(v.attrs).sort(), ['brightness', 'color', 'colorable', 'dimmable']);
+  assert.deepEqual(Object.keys(v.attrs).sort(), ['brightness', 'color', 'colorable', 'dimmable', 'kelvin', 'maxKelvin', 'minKelvin', 'warmth']);
   assert.equal(v.attrs.brightness, 50);
   assert.equal(v.attrs.color, '#010203');
 });
 test('toView: climate shows limits as min/max', () => {
   const v = toView(heat, heatState);
-  assert.deepEqual(v.attrs, { current: 19.5, target: 20, min: 18, max: 22, mode: 'heat', modes: ['heat', 'off'] });
+  assert.deepEqual(v.attrs, { current: 19.5, target: 20, min: 18, max: 22, mode: 'heat', modes: ['heat', 'off'], action: null, humidity: null });
 });
 test('toView: tv volume and cap', () => {
   const v = toView(tv, tvState);
@@ -115,4 +115,29 @@ test('toView: tv volume and cap', () => {
 });
 test('toView: sensor value and unit', () => {
   assert.deepEqual(toView(dev('sensor', 'sensor.demo'), st('sensor.demo', '21.5', { unit_of_measurement: '°C' })).attrs, { value: '21.5', unit: '°C' });
+});
+
+test('toView: artwork is a short key, never the HA url with its token', () => {
+  const v = toView(tv, st('media_player.demo_tv', 'playing', { entity_picture: '/api/media_player_proxy/media_player.demo_tv?token=SECRET&cache=1', media_title: 'Planet Earth', app_name: 'Netflix' }));
+  assert.equal(typeof v.attrs.art, 'string');
+  assert.ok(!String(v.attrs.art).includes('SECRET'));
+  assert.equal(v.attrs.app, 'Netflix');
+});
+test('planAction: warm/cool white within the light range', () => {
+  const ct = st('light.demo', 'on', { supported_color_modes: ['color_temp'], min_color_temp_kelvin: 2200, max_color_temp_kelvin: 6500 });
+  assert.deepEqual(planAction(light, ct, 'color_temp', 3000).data, { entity_id: 'light.demo', color_temp_kelvin: 3000 });
+  assert.throws(() => planAction(light, ct, 'color_temp', 1500), ActionError);
+  assert.throws(() => planAction(light, lightOn, 'color_temp', 3000), ActionError);
+});
+test('planAction: tv can skip and use channel buttons, not arbitrary ones', () => {
+  assert.equal(planAction(tv, tvState, 'next', undefined).service, 'media_next_track');
+  assert.equal(planAction(tv, tvState, 'button', 'CHANNELUP').data.button, 'CHANNELUP');
+  assert.throws(() => planAction(tv, tvState, 'button', 'POWER'), ActionError);
+});
+test('planAction: vacuum suction only from its own list', () => {
+  const vac = dev('vacuum', 'vacuum.demo');
+  const vs = st('vacuum.demo', 'docked', { fan_speed_list: ['quiet', 'max'] });
+  assert.deepEqual(planAction(vac, vs, 'fan_speed', 'max').data, { entity_id: 'vacuum.demo', fan_speed: 'max' });
+  assert.throws(() => planAction(vac, vs, 'fan_speed', 'turbo'), ActionError);
+  assert.equal(planAction(vac, vs, 'locate', undefined).service, 'locate');
 });

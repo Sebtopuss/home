@@ -1,0 +1,103 @@
+import { test, after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { request, type Server } from 'node:http';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { AddressInfo } from 'node:net';
+import { createApp } from '../server/http/app.ts';
+import { ConfigStore } from '../server/config/store.ts';
+import { Sessions } from '../server/auth/sessions.ts';
+import { HaClient } from '../server/ha/client.ts';
+import { startFakeHa, type FakeHa } from '../server/ha/fake.ts';
+import { PupClient, PupThreads } from '../server/pup/client.ts';
+import { loadOptions } from '../server/options.ts';
+import { demoConfig, demoStates, demoDevices, DEMO_AVATAR } from '../server/demo.ts';
+
+let server: Server, ha: FakeHa, client: HaClient, host = '';
+before(async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sh-media-'));
+  writeFileSync(join(dir, 'import.json'), JSON.stringify(demoConfig()));
+  mkdirSync(join(dir, 'www', 'pup-ai', 'demo'), { recursive: true });
+  writeFileSync(join(dir, 'www', 'pup-ai', 'demo', 'idle.svg'), DEMO_AVATAR);
+  writeFileSync(join(dir, 'secret.png'), 'nope');
+  ha = await startFakeHa(demoStates(), { entityDevices: demoDevices() });
+  client = new HaClient(ha.url, 'test-token', { minDelayMs: 50 });
+  const options = loadOptions({ allowed_networks: ['192.168.1.0/24'], allowed_hosts: ['placeholder:1'], owner_password: 'correct horse' });
+  server = createApp({
+    options, ha: client, store: new ConfigStore(join(dir, 'data'), join(dir, 'import.json')),
+    sessions: new Sessions(join(dir, 'sessions.json'), 'correct horse'),
+    pup: new PupClient('http://pup', (async () => new Response('{}', { status: 200 })) as typeof fetch),
+    threads: new PupThreads(join(dir, 'threads.json')), publicDir: dir, allowLoopback: true, wwwDir: join(dir, 'www'),
+    fetchExternal: async () => { throw new Error('no internet in tests'); },
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+  host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
+  options.hosts.splice(0, options.hosts.length, host);
+  client.start();
+  const end = Date.now() + 3000;
+  while (!client.get('select.demo_oven_selected_program')) { if (Date.now() > end) throw new Error('HA not ready'); await new Promise(r => setTimeout(r, 10)); }
+});
+after(async () => { client.stop(); server.close(); server.closeAllConnections(); await ha.close(); });
+
+function call(method: string, path: string, opts: { body?: unknown; cookie?: string; csrf?: string } = {}) {
+  return new Promise<{ status: number; type: string; text: string }>((resolve, reject) => {
+    const data = opts.body === undefined ? undefined : JSON.stringify(opts.body);
+    const req = request({ host: '127.0.0.1', port: Number(host.split(':')[1]), method, path, headers: {
+      host, ...(data ? { 'content-type': 'application/json' } : {}), ...(opts.cookie ? { cookie: opts.cookie } : {}), ...(opts.csrf ? { 'x-csrf': opts.csrf } : {}),
+    } }, res => { let t = ''; res.on('data', c => (t += c)); res.on('end', () => resolve({ status: res.statusCode!, type: String(res.headers['content-type']), text: t })); });
+    req.on('error', reject); if (data) req.write(data); req.end();
+  });
+}
+async function guest() {
+  const r = await new Promise<{ cookie: string; csrf: string }>((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: Number(host.split(':')[1]), path: '/api/session', headers: { host } }, res => {
+      let t = ''; res.on('data', c => (t += c)); res.on('end', () => resolve({ cookie: String((res.headers['set-cookie'] as string[])[0]).split(';')[0], csrf: JSON.parse(t).csrf }));
+    });
+    req.on('error', reject); req.end();
+  });
+  return r;
+}
+const until = async (fn: () => Promise<boolean>) => { const end = Date.now() + 3000; while (!(await fn())) { if (Date.now() > end) throw new Error('timeout'); await new Promise(r => setTimeout(r, 25)); } };
+
+test('Pup avatar is served from the www folder, and the view names it', async () => {
+  const s = await guest();
+  const r = await call('GET', '/api/pup/avatar', s);
+  assert.equal(r.status, 200);
+  assert.match(r.type, /svg/);
+  const v = await call('GET', '/api/session', s);
+  assert.equal(v.status, 200);
+});
+
+test('avatar refuses paths outside the www folder', async () => {
+  const s = await guest();
+  ha.setState({ entity_id: 'sensor.pup_ai_avatar', state: 'idle', attributes: { entity_picture: '/local/../secret.png' } });
+  await until(async () => (await call('GET', '/api/pup/avatar', s)).status === 404);
+  ha.setState({ entity_id: 'sensor.pup_ai_avatar', state: 'idle', attributes: { entity_picture: '/local/pup-ai/demo/idle.svg' } });
+});
+
+test('artwork is proxied for visible players only', async () => {
+  const s = await guest();
+  const art = await call('GET', '/api/art/kitchen-speaker', s);
+  assert.equal(art.status, 200);
+  assert.match(art.type, /image\/svg/);
+  assert.equal((await call('GET', '/api/art/bed-tv', s)).status, 404, 'owner-only TV art is hidden from guests');
+  assert.equal((await call('GET', '/api/art/couch', s)).status, 404, 'lights have no art');
+  assert.equal((await call('GET', '/api/art/kitchen-speaker')).status, 403, 'needs a session');
+});
+
+test('oven start goes to Home Connect with the oven device id', async () => {
+  const s = await guest();
+  let r = { status: 0, type: '', text: '' };
+  await until(async () => {
+    r = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { program: 'pizza_setting', temperature: 200, minutes: 15, confirmed: true } } });
+    return r.status !== 409 || !/loading/.test(r.text);
+  });
+  assert.equal(r.status, 200, r.text);
+  const last = ha.calls.at(-1)!;
+  assert.equal(last.domain, 'home_connect');
+  assert.equal(last.data.device_id, 'demo-oven-device');
+  assert.equal(last.data.b_s_h_common_option_duration, 900);
+  const bad = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { program: 'pizza_setting', temperature: 300, minutes: 15, confirmed: true } } });
+  assert.equal(bad.status, 400);
+});

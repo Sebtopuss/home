@@ -90,9 +90,13 @@ test('reconnects after a drop, connected is false meanwhile, and calls reject wh
 });
 
 test('listEntities joins registry names and areas', async () => {
-  const ha = await startFakeHa([lamp()], { areas: [{ area_id: 'living', name: 'Living room' }], entityAreas: { 'light.demo_couch': 'living' } });
+  const ha = await startFakeHa([lamp()], { areas: [{ area_id: 'living', name: 'Living room' }], entityAreas: { 'light.demo_couch': 'living' }, entityDevices: { 'light.demo_couch': 'dev1' } });
   const c = new HaClient(ha.url, 'test-token');
   c.start(); await until(() => c.connected);
-  assert.deepEqual(await c.listEntities(), [{ entity_id: 'light.demo_couch', name: 'Couch', area: 'Living room', domain: 'light' }]);
+  assert.deepEqual(await c.listEntities(), [{ entity_id: 'light.demo_couch', name: 'Couch', area: 'Living room', domain: 'light', device_id: 'dev1' }]);
+  const r = await c.fetchPath('/api/media_player_proxy/light.demo_couch');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type') ?? '', /svg/);
+  await assert.rejects(c.fetchPath('/local/x.png'));
   c.stop(); await ha.close();
 });

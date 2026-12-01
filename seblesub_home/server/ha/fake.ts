@@ -74,7 +74,7 @@ function applyService(states: Map<string, EntityState>, domain: string, service:
   return changed;
 }
 
-export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; token?: string } = {}): Promise<FakeHa> {
+export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; token?: string } = {}): Promise<FakeHa> {
   const states = new Map(initial.map(s => [s.entity_id, structuredClone(s)]));
   const sockets = new Set<Duplex>();
   const subs = new Map<Duplex, { id: number; ids: Set<string> }[]>();
@@ -94,7 +94,16 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
     }
   };
 
-  const server = createServer((_req, res) => { res.writeHead(404); res.end(); });
+  const server = createServer((req, res) => {
+    // Album art stand-in: a tiny coloured square, only with the right token, like HA's media proxy.
+    if (req.url?.startsWith('/api/media_player_proxy/') && req.headers.authorization === `Bearer ${token}`) {
+      const hue = [...req.url].reduce((h, c) => h + c.charCodeAt(0), 0) % 360;
+      res.writeHead(200, { 'content-type': 'image/svg+xml' });
+      res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},70%,55%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360},70%,35%)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`);
+      return;
+    }
+    res.writeHead(404); res.end();
+  });
   server.on('upgrade', (req: IncomingMessage, socket: Duplex) => {
     const key = req.headers['sec-websocket-key'] as string;
     const accept = createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
@@ -139,7 +148,7 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
           case 'config/area_registry/list': ok(opts.areas ?? []); break;
           case 'config/device_registry/list': ok([]); break;
           case 'config/entity_registry/list':
-            ok([...states.keys()].map(entity_id => ({ entity_id, name: null, original_name: null, device_id: null, area_id: opts.entityAreas?.[entity_id] ?? null, disabled_by: null, hidden_by: null })));
+            ok([...states.keys()].map(entity_id => ({ entity_id, name: null, original_name: null, device_id: opts.entityDevices?.[entity_id] ?? null, area_id: opts.entityAreas?.[entity_id] ?? null, disabled_by: null, hidden_by: null })));
             break;
           case 'ping': send({ id: m.id, type: 'pong' }); break;
           default: send({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: m.type } });

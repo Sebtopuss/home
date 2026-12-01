@@ -16,13 +16,15 @@ export class ActionError extends Error {
 
 const bad = (message = 'That control is not allowed.'): never => { throw new ActionError(400, message); };
 const COLOR_MODES = ['hs', 'rgb', 'rgbw', 'rgbww', 'xy'];
-const TV_BUTTONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME'];
+const TV_BUTTONS = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME', 'MENU', 'INFO', 'EXIT', 'CHANNELUP', 'CHANNELDOWN'];
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
 const strList = (v: unknown, max = 50) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string').slice(0, max) : []);
 const isAvailable = (s: EntityState | undefined): s is EntityState => !!s && s.state !== 'unavailable' && s.state !== 'unknown';
 const limitsOf = (d: Device) => ({ ...defaultLimits(d.type), ...d.limits });
 const colorable = (a: Record<string, unknown>) => strList(a.supported_color_modes).some(m => COLOR_MODES.includes(m));
+/** Short, stable token that changes when the artwork changes, so phones refetch it; never the HA URL itself (it holds a token). */
+export const artKey = (url: string) => { let h = 0; for (let i = 0; i < url.length; i++) h = (h * 31 + url.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
 const hex = (rgb: unknown) => (Array.isArray(rgb) && rgb.length === 3 ? '#' + rgb.map(v => Math.max(0, Math.min(255, Number(v) || 0)).toString(16).padStart(2, '0')).join('') : null);
 
 function attrsFor(d: Device, s: EntityState): Record<string, AttrValue> {
@@ -30,18 +32,28 @@ function attrsFor(d: Device, s: EntityState): Record<string, AttrValue> {
   switch (d.type) {
     case 'light': {
       const modes = strList(a.supported_color_modes);
-      return { brightness: Math.round(((num(a.brightness) ?? 0) * 100) / 255), dimmable: modes.some(m => m !== 'onoff' && m !== 'unknown'), colorable: colorable(a), color: hex(a.rgb_color) };
+      const ct = modes.includes('color_temp');
+      return {
+        brightness: Math.round(((num(a.brightness) ?? 0) * 100) / 255), dimmable: modes.some(m => m !== 'onoff' && m !== 'unknown'), colorable: colorable(a), color: hex(a.rgb_color),
+        warmth: ct, kelvin: ct ? num(a.color_temp_kelvin) : null, minKelvin: ct ? num(a.min_color_temp_kelvin) ?? 2000 : null, maxKelvin: ct ? num(a.max_color_temp_kelvin) ?? 6500 : null,
+      };
     }
     case 'climate': {
       const l = limitsOf(d);
-      return { current: num(a.current_temperature), target: num(a.temperature), min: l.minTemp ?? null, max: l.maxTemp ?? null, mode: s.state, modes: strList(a.hvac_modes).filter(m => m === 'heat' || m === 'off') };
+      return { current: num(a.current_temperature), target: num(a.temperature), min: l.minTemp ?? null, max: l.maxTemp ?? null, mode: s.state, modes: strList(a.hvac_modes).filter(m => m === 'heat' || m === 'off'), action: str(a.hvac_action), humidity: num(a.current_humidity) };
     }
     case 'tv':
     case 'media': {
       const vol = num(a.volume_level);
-      return { volume: vol === null ? null : Math.round(vol * 100), muted: a.is_volume_muted === true, title: str(a.media_title), artist: str(a.media_artist), source: str(a.source), sources: strList(a.source_list), maxVolume: limitsOf(d).maxVolume ?? 60 };
+      return {
+        volume: vol === null ? null : Math.round(vol * 100), muted: a.is_volume_muted === true, title: str(a.media_title), artist: str(a.media_artist),
+        album: str(a.media_album_name), series: str(a.media_series_title), app: str(a.app_name), source: str(a.source), sources: strList(a.source_list, 80),
+        maxVolume: limitsOf(d).maxVolume ?? 60, art: typeof a.entity_picture === 'string' ? artKey(a.entity_picture) : null,
+        position: num(a.media_position), duration: num(a.media_duration), positionAt: str(a.media_position_updated_at),
+        shuffle: typeof a.shuffle === 'boolean' ? a.shuffle : null, repeat: str(a.repeat),
+      };
     }
-    case 'vacuum': return { status: s.state, battery: num(a.battery_level) };
+    case 'vacuum': return { status: s.state, battery: num(a.battery_level), fanSpeed: str(a.fan_speed), fanSpeeds: strList(a.fan_speed_list) };
     case 'sensor': return { value: s.state, unit: str(a.unit_of_measurement) };
     default: return {};
   }
@@ -77,6 +89,12 @@ export function planAction(d: Device, s: EntityState | undefined, action: string
         const v = value as string;
         return call('light', 'turn_on', { rgb_color: [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16)) });
       }
+      if (action === 'color_temp') {
+        const modes = strList(a.supported_color_modes);
+        if (!modes.includes('color_temp')) bad('This light has no warm/cool setting.');
+        const lo = num(a.min_color_temp_kelvin) ?? 2000, hi = num(a.max_color_temp_kelvin) ?? 6500;
+        return call('light', 'turn_on', { color_temp_kelvin: intIn(value, lo, hi, `Choose ${lo}–${hi} K.`) });
+      }
       break;
     case 'switch':
     case 'fan':
@@ -101,8 +119,13 @@ export function planAction(d: Device, s: EntityState | undefined, action: string
       if (action === 'volume') return call('media_player', 'volume_set', { volume_level: intIn(value, 0, cap, `Volume is capped at ${cap} %.`) / 100 });
       if (action === 'mute') { needsNoValue(value); return call('media_player', 'volume_mute', { is_volume_muted: a.is_volume_muted !== true }); }
       if (action === 'play_pause') { needsNoValue(value); return call('media_player', 'media_play_pause'); }
-      if (d.type === 'media' && action === 'next') { needsNoValue(value); return call('media_player', 'media_next_track'); }
-      if (d.type === 'media' && action === 'previous') { needsNoValue(value); return call('media_player', 'media_previous_track'); }
+      if (action === 'next') { needsNoValue(value); return call('media_player', 'media_next_track'); }
+      if (action === 'previous') { needsNoValue(value); return call('media_player', 'media_previous_track'); }
+      if (d.type === 'media' && action === 'shuffle') return call('media_player', 'shuffle_set', { shuffle: bool(value) });
+      if (d.type === 'media' && action === 'repeat') {
+        if (value !== 'off' && value !== 'all' && value !== 'one') bad();
+        return call('media_player', 'repeat_set', { repeat: value });
+      }
       if (d.type === 'tv' && action === 'power') return call('media_player', bool(value) ? 'turn_on' : 'turn_off');
       if (d.type === 'tv' && action === 'source') {
         if (typeof value !== 'string' || !strList(a.source_list).includes(value)) bad('That app or input is not available on this TV.');
@@ -115,7 +138,11 @@ export function planAction(d: Device, s: EntityState | undefined, action: string
       break;
     }
     case 'vacuum':
-      if (action === 'start' || action === 'pause' || action === 'return_to_base') { needsNoValue(value); return call('vacuum', action); }
+      if (action === 'start' || action === 'pause' || action === 'return_to_base' || action === 'locate') { needsNoValue(value); return call('vacuum', action); }
+      if (action === 'fan_speed') {
+        if (typeof value !== 'string' || !strList(a.fan_speed_list).includes(value)) bad('That suction level is not available.');
+        return call('vacuum', 'set_fan_speed', { fan_speed: value });
+      }
       break;
     case 'scene':
     case 'script':
