@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.4
+
+- Wake-up alarm for a room (the old guest sleep mode, improved): pick a time, motion lights stay
+  off until then, and at that time the room's lights fade on over five minutes. Survives restarts.
+- Printer popup: camera still that refreshes every few seconds, progress, layers and temperatures.
+
 ## 1.0.0-beta.3
 
 - Owner login is now a button at the top of Home.

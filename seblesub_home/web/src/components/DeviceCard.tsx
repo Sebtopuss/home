@@ -5,7 +5,7 @@ import { Toggle, Range, IconButton, useAct, useOptimistic } from '../ui.tsx';
 import { openDevice } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Art, nowPlaying } from './Media.tsx';
-import { ovenStatus, dishwasherStatus, printerStatus } from './Details.tsx';
+import { ovenStatus, dishwasherStatus, printerStatus, alarmStatus } from './Details.tsx';
 
 const n = (v: unknown) => (typeof v === 'number' ? v : null);
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -15,6 +15,7 @@ export function isOn(d: DeviceView) {
   if (!d.available) return false;
   if (d.type === 'oven' || d.type === 'dishwasher') return ['run', 'delayedstart', 'pause'].includes(String(d.attrs.status));
   if (d.type === 'printer') return d.attrs.active === true;
+  if (d.type === 'alarm') return typeof d.attrs.until === 'number';
   if (d.type === 'climate') return d.attrs.action === 'heating' || (d.attrs.action == null && d.state === 'heat');
   return ['on', 'playing', 'cleaning', 'returning'].includes(d.state);
 }
@@ -132,6 +133,7 @@ export function DeviceCard({ d }: { d: DeviceView }) {
     case 'oven': return <Oven d={d} />;
     case 'dishwasher': return <Appliance d={d} sub={dishwasherStatus(d)} />;
     case 'printer': return <Appliance d={d} sub={printerStatus(d)} />;
+    case 'alarm': return <Card d={d} lit={isOn(d)} sub={alarmStatus(d)}><button type="button" class="chip-btn" onClick={() => { openDevice.value = d.id; }}>{isOn(d) ? t('Change') : t('Set')}</button></Card>;
     case 'scene': case 'script': return <Run d={d} />;
     default: return <Reading d={d} />;
   }

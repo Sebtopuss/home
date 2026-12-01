@@ -120,3 +120,18 @@ test('printer light is for guests; pausing and stopping are owner-only', async (
   const pause = await call('POST', '/api/action', { ...s, body: { device: 'printer', action: 'pause' } });
   assert.equal(pause.status, 403);
 });
+
+test('guest alarm pauses the motion automation, and cancelling brings it back', async () => {
+  const s = await guest();
+  const bad = await call('POST', '/api/action', { ...s, body: { device: 'guest-alarm', action: 'set', value: Date.now() + 60_000 } });
+  assert.equal(bad.status, 400, 'too soon');
+  const ok = await call('POST', '/api/action', { ...s, body: { device: 'guest-alarm', action: 'set', value: Date.now() + 8 * 3600_000 } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'automation', service: 'turn_off', data: { entity_id: 'automation.demo_guest_motion_lights', stop_actions: false } });
+  await until(async () => client.get('automation.demo_guest_motion_lights')?.state === 'off');
+  const again = await call('POST', '/api/action', { ...s, body: { device: 'guest-alarm', action: 'set', value: Date.now() + 7 * 3600_000 } });
+  assert.equal(again.status, 200);
+  const cancel = await call('POST', '/api/action', { ...s, body: { device: 'guest-alarm', action: 'cancel' } });
+  assert.equal(cancel.status, 200);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'automation', service: 'turn_on', data: { entity_id: 'automation.demo_guest_motion_lights' } }, 'remembers it was on before the first set');
+});

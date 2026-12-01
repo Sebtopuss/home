@@ -305,3 +305,11 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .detail-printer .stats + .stats { margin-top: 12px; }
 .detail-printer .progress, .detail-dishwasher .progress { margin-top: 12px; }
 .stats b small.to { display: inline; font-size: 13px; text-transform: none; letter-spacing: 0; }
+.alarm-face { display: grid; justify-items: center; gap: 2px; padding: 18px 12px; border-radius: 22px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 12px; }
+.alarm-face.lit { background: var(--lit); color: var(--lit-text); border-color: transparent; }
+.alarm-face small { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; opacity: .75; }
+.alarm-face b { font-size: 52px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.alarm-face input[type=time] { font: inherit; font-size: 48px; font-weight: 800; text-align: center; color: inherit; background: transparent; border: 0; padding: 0; font-variant-numeric: tabular-nums; color-scheme: light dark; }
+.alarm-face input[type=time]:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 12px; }
+.alarm-face span { font-weight: 700; opacity: .8; }
+.detail-alarm .chips { margin-bottom: 4px; }

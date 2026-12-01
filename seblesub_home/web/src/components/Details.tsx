@@ -41,6 +41,7 @@ function Body({ d }: { d: DeviceView }) {
     case 'oven': return <OvenDetail d={d} />;
     case 'dishwasher': return <DishwasherDetail d={d} />;
     case 'printer': return <PrinterDetail d={d} />;
+    case 'alarm': return <AlarmDetail d={d} />;
     case 'scene': case 'script': return <RunDetail d={d} />;
     default: return <Hero d={d} big={readingText(d)} />;
   }
@@ -441,6 +442,58 @@ function PrinterDetail({ d }: { d: DeviceView }) {
             {d.attrs.canStop === true && <button type="button" class="pill danger" disabled={busy} onClick={() => setConfirm(true)}><Icon name="close" size={18} />{t('Stop print')}</button>}
           </div>
         )
+      )}
+    </>
+  );
+}
+
+const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** The next moment the clock shows hh:mm (today, or tomorrow if that has passed). */
+export function nextAt(time: string, now = new Date()) {
+  const [h, m] = time.split(':').map(Number);
+  const at = new Date(now); at.setHours(h, m, 0, 0);
+  if (at.getTime() - now.getTime() < 5 * 60_000) at.setDate(at.getDate() + 1);
+  return at.getTime();
+}
+const dayWord = (ms: number) => (new Date(ms).toDateString() === new Date().toDateString() ? t('today') : t('tomorrow'));
+export function alarmStatus(d: DeviceView) {
+  const u = n(d.attrs.until);
+  return u ? `${t('Set for')} ${hhmm(u)}` : t('Off');
+}
+
+function AlarmDetail({ d }: { d: DeviceView }) {
+  const { act, busy } = useAct(d.id);
+  const until = n(d.attrs.until);
+  const [time, setTime] = useState(until ? new Date(until).toTimeString().slice(0, 5) : '08:00');
+  const [editing, setEditing] = useState(!until);
+  useEffect(() => { setEditing(!until); }, [until]);
+  const at = nextAt(time);
+  const lights = n(d.attrs.lights) ?? 0;
+  return (
+    <>
+      {until && !editing ? (
+        <>
+          <div class="alarm-face lit"><small>{t('Wake-up at')}</small><b>{hhmm(until)}</b><span>{dayWord(until)}</span></div>
+          <p class="hint">{t('Motion lights stay off until then.')} {lights ? t('Then the lights in this room slowly turn on.') : ''}</p>
+          <div class="row-btns">
+            <button type="button" class="pill" onClick={() => setEditing(true)}><Icon name="alarm" size={18} />{t('Change')}</button>
+            <button type="button" class="pill danger" disabled={busy} onClick={() => void act('cancel')}><Icon name="close" size={18} />{t('Turn off alarm')}</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <label class="alarm-face">
+            <small>{t('Wake me at')}</small>
+            <input type="time" value={time} step={300} onInput={e => setTime((e.target as HTMLInputElement).value || time)} aria-label={t('Wake me at')} />
+            <span>{dayWord(at)}</span>
+          </label>
+          <div class="chips">{['07:00', '07:30', '08:00', '08:30', '09:00', '10:00'].map(x => <button type="button" class="chip" aria-pressed={x === time} onClick={() => setTime(x)}>{x}</button>)}</div>
+          <p class="hint">{t('Motion lights stay off until then.')} {lights ? t('Then the lights in this room slowly turn on.') : ''}</p>
+          <div class="row-btns">
+            {until && <button type="button" class="pill" onClick={() => setEditing(false)}>{t('Cancel')}</button>}
+            <button type="button" class="pill primary wide" disabled={busy} onClick={async () => { buzz(); if (await act('set', at)) setEditing(false); }}><Icon name="alarm" size={18} />{t('Set alarm for')} {time}</button>
+          </div>
+        </>
       )}
     </>
   );

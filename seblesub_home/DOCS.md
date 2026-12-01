@@ -42,6 +42,10 @@ pick **Oven Operation state** or **Dishwasher Operation state** (Home Connect), 
 time left, layers and temperatures, and has its light switch; pausing and stopping a print is
 owner-only and asks first.
 
+A **wake-up alarm** is added by picking the room's motion-light automation and choosing
+"Wake-up alarm". Guests pick a time up to 24 hours ahead; the automation is paused until then,
+and at that time it is switched back on and the room's lights fade on to 40 % over five minutes.
+
 ## Safety
 
 - It only answers on your home network and on the hosts you list. Do not forward its port

@@ -29,7 +29,7 @@ export function Rooms({ v }: { v: ViewModel }) {
 }
 
 const GROUPS: [string, string[]][] = [
-  ['Lights', ['light', 'switch', 'fan']], ['Climate', ['climate']], ['Media', ['tv', 'media']],
+  ['Lights', ['light', 'switch', 'fan']], ['Wake-up', ['alarm']], ['Climate', ['climate']], ['Media', ['tv', 'media']],
   ['Kitchen & cleaning', ['oven', 'dishwasher', 'vacuum']], ['Making', ['printer']], ['Other', ['scene', 'script', 'sensor', 'binary_sensor']],
 ];
 

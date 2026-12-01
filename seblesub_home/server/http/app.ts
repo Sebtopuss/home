@@ -11,6 +11,7 @@ import { resolveOven, ovenView, planOven, type OvenParts } from '../devices/oven
 import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_ROLES, PRINTER_ROLES, isAppliance, type Parts } from '../devices/appliances.ts';
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
+import { Alarms, wakeCalls } from '../devices/alarm.ts';
 import { buildView, type PupState } from '../devices/view.ts';
 import { checkRequest, clientIp, RateLimiter } from './guards.ts';
 import { serveStatic, SECURITY_HEADERS } from './static.ts';
@@ -37,7 +38,7 @@ class HttpError extends Error {
 }
 
 const COOKIE = 'sh_sid';
-const SUGGESTED: Record<string, DeviceType> = { light: 'light', switch: 'switch', input_boolean: 'switch', fan: 'fan', climate: 'climate', media_player: 'media', vacuum: 'vacuum', scene: 'scene', script: 'script', sensor: 'sensor', weather: 'sensor', binary_sensor: 'binary_sensor' };
+const SUGGESTED: Record<string, DeviceType> = { light: 'light', switch: 'switch', input_boolean: 'switch', fan: 'fan', climate: 'climate', media_player: 'media', vacuum: 'vacuum', scene: 'scene', script: 'script', sensor: 'sensor', weather: 'sensor', binary_sensor: 'binary_sensor', automation: 'alarm' };
 const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const MAX_IMAGE = 4 * 1024 * 1024;
 const suggestType = (domain: string, entity: string): DeviceType | undefined => {
@@ -80,6 +81,24 @@ export function createApp(deps: AppDeps): Server {
     } catch { /* retried on the next change or reconnect */ }
   };
 
+  // Wake-up alarms: kept in /data, checked every 15 seconds.
+  const alarms = new Alarms(join(store.dir, 'alarms.json'));
+  const roomLights = (d: Config['devices'][number]) => store.get().devices.filter(x => x.room === d.room && x.type === 'light').map(x => x.entity);
+  const fireAlarms = async () => {
+    if (!ha.connected) return;
+    for (const due of alarms.due()) {
+      const d = store.get().devices.find(x => x.id === due.id && x.type === 'alarm');
+      if (!d) { alarms.done(due.id); continue; }
+      try {
+        for (const c of wakeCalls(d.entity, due.automationWasOn, roomLights(d), due.late)) await ha.callService(c.domain, c.service, c.data);
+        alarms.done(due.id);
+        schedulePush();
+      } catch { /* HA hiccup: try again on the next tick */ }
+    }
+  };
+  const alarmTimer = setInterval(() => void fireAlarms(), 15_000);
+  alarmTimer.unref();
+
   const watchAll = (c: Config) => ha.watch([
     ...c.devices.map(d => d.entity), ...c.quickActions.map(q => q.entity), pupEntity, avatarEntity,
     ...[...ovens.values()].flatMap(o => Object.values(o.parts) as string[]),
@@ -104,6 +123,7 @@ export function createApp(deps: AppDeps): Server {
   const roleOf = (sid: string): Audience => (sessions.isOwner(sid) ? 'owner' : 'guest');
   const extraFor = (d: Config['devices'][number]) => {
     const get = (id: string) => ha.get(id);
+    if (d.type === 'alarm') return alarms.view(d.id, roomLights(d).length);
     if (d.type === 'oven') { const o = ovens.get(d.id); return o ? ovenView(d, o, get) : undefined; }
     const p = appliances.get(d.id);
     if (!p) return undefined;
@@ -129,7 +149,7 @@ export function createApp(deps: AppDeps): Server {
   const schedulePush = () => { if (!pushTimer) pushTimer = setTimeout(pushAll, 100); };
   ha.addEventListener('state', schedulePush);
   ha.addEventListener('connection', () => { schedulePush(); void refreshOvens(); });
-  store.onChange(c => { watchAll(c); schedulePush(); void refreshOvens(); });
+  store.onChange(c => { watchAll(c); schedulePush(); void refreshOvens(); alarms.prune(new Set(c.devices.filter(d => d.type === 'alarm').map(d => d.id))); });
   void refreshOvens();
   const keepAlive = setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); pushAll(); void pup.probe(); }, 25_000);
   keepAlive.unref();
@@ -310,6 +330,14 @@ export function createApp(deps: AppDeps): Server {
           await ha.callService(call.domain, call.service, call.data);
           return json(res, 200, { ok: true });
         }
+        if (device?.type === 'alarm') {
+          const calls = body.action === 'set'
+            ? alarms.set(device.id, device.entity, ha.get(device.entity)?.state === 'on', body.value)
+            : body.action === 'cancel' && (body.value === undefined || body.value === null) ? alarms.cancel(device.id, device.entity) : (() => { throw new HttpError(400, 'That control is not allowed.'); })();
+          for (const c of calls) await ha.callService(c.domain, c.service, c.data);
+          schedulePush();
+          return json(res, 200, { ok: true });
+        }
         if (device?.type === 'dishwasher') throw new HttpError(400, 'The dishwasher is started on the machine itself.');
         if (device?.type === 'printer') {
           const p = appliances.get(device.id);
@@ -369,6 +397,6 @@ export function createApp(deps: AppDeps): Server {
   });
   server.requestTimeout = 60_000;
   server.headersTimeout = 10_000;
-  server.on('close', () => { clearInterval(keepAlive); if (pushTimer) clearTimeout(pushTimer); for (const c of clients) c.res.end(); });
+  server.on('close', () => { clearInterval(keepAlive); clearInterval(alarmTimer); if (pushTimer) clearTimeout(pushTimer); for (const c of clients) c.res.end(); });
   return server;
 }
