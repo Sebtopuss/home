@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.3
+
+- Owner login is now a button at the top of Home.
+- Dishwasher (Home Connect): status, door, programme, progress and when it's ready.
+- 3D printer: camera still, file, progress, time left, layers, nozzle/bed/chamber temperatures,
+  filament warnings and the printer light; owner can pause, resume and stop (with confirm).
+- Running appliances show up in "Happening now" and on room tiles, with a progress bar on their card.
+- A changed import file now adds new devices to existing settings once, without touching the rest.
+
 ## 1.0.0-beta.2
 
 - Tap any device for a full popup: TVs and speakers show artwork, what's playing, progress, skip,

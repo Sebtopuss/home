@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync, renameSync, mkdirSync, readdirSync, unlinkSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import { validateConfig, emptyConfig, type Config } from './schema.ts';
 
 export class VersionConflict extends Error {
@@ -34,6 +35,7 @@ export class ConfigStore {
   load(): Config {
     if (existsSync(this.file)) {
       this.current = validateConfig(JSON.parse(readFileSync(this.file, 'utf8')));
+      this.mergeImport();
       return this.current;
     }
     let initial = emptyConfig();
@@ -46,7 +48,41 @@ export class ConfigStore {
     }
     writeAtomic(this.file, JSON.stringify(initial, null, 2));
     this.current = initial;
+    if (this.importPath && existsSync(this.importPath)) {
+      const hash = createHash('sha256').update(readFileSync(this.importPath, 'utf8')).digest('hex');
+      writeAtomic(this.importState, JSON.stringify({ hash, seen: initial.devices.map(d => d.id) }));
+    }
     return initial;
+  }
+
+  private get importState() { return join(this.dir, 'import-state.json'); }
+
+  /**
+   * When the import file changes after the first start, add the devices it names that were never
+   * imported before (and their rooms). Existing devices, and ones the owner deleted, are left alone.
+   */
+  private mergeImport() {
+    if (!this.importPath || !existsSync(this.importPath) || !this.current) return;
+    const raw = readFileSync(this.importPath, 'utf8');
+    const hash = createHash('sha256').update(raw).digest('hex');
+    let state: { hash?: string; seen?: string[] } = {};
+    try { if (existsSync(this.importState)) state = JSON.parse(readFileSync(this.importState, 'utf8')); } catch { state = {}; }
+    if (state.hash === hash) return;
+    let incoming: Config;
+    try { incoming = validateConfig(JSON.parse(raw)); } catch (error) { this.warn(`Ignoring ${this.importPath}: ${(error as Error).message}`); return; }
+    const cur = this.current;
+    const seen = new Set(state.seen ?? []);
+    const ids = new Set(cur.devices.map(d => d.id)), entities = new Set(cur.devices.map(d => d.entity));
+    const added = incoming.devices.filter(d => !seen.has(d.id) && !ids.has(d.id) && !entities.has(d.entity));
+    const roomIds = new Set(cur.rooms.map(r => r.id));
+    const rooms = incoming.rooms.filter(r => !roomIds.has(r.id) && added.some(d => d.room === r.id));
+    if (added.length) {
+      this.save({ ...cur, rooms: [...cur.rooms, ...rooms], devices: [...cur.devices, ...added] }, cur.version);
+      this.warn(`Added ${added.length} device(s) from ${this.importPath}: ${added.map(d => d.id).join(', ')}`);
+    }
+    for (const d of incoming.devices) seen.add(d.id);
+    for (const d of cur.devices) seen.add(d.id);
+    writeAtomic(this.importState, JSON.stringify({ hash, seen: [...seen] }));
   }
 
   get(): Config { return this.current ?? this.load(); }

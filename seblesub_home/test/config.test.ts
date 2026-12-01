@@ -137,3 +137,27 @@ test('a device and a quick action may not share an id', () => {
   const c = base(); c.quickActions[0].id = 'couch';
   assert.throws(() => validateConfig(c), /used twice/);
 });
+
+test('a changed import file adds only devices never imported before', () => {
+  const dir = tmp(), importFile = join(tmp(), 'import.json');
+  writeFileSync(importFile, JSON.stringify(base()));
+  const first = new ConfigStore(dir, importFile).load();
+  // Owner deletes the couch light, then the import file gains a guest room and a printer.
+  new ConfigStore(dir, importFile).save({ ...first, devices: [] }, first.version);
+  const next = { ...base(), rooms: [...base().rooms, { id: 'guest', name: 'Guest room', icon: 'bed' }, { id: 'unused', name: 'Unused', icon: 'bed' }],
+    devices: [...base().devices, { id: 'printer', entity: 'sensor.p_print_status', type: 'printer' as const, name: '3D printer', room: 'guest', audience: 'guest' as const }] };
+  writeFileSync(importFile, JSON.stringify(next));
+  const warnings: string[] = [];
+  const merged = new ConfigStore(dir, importFile, m => warnings.push(m)).load();
+  assert.deepEqual(merged.devices.map(d => d.id), ['printer'], 'the deleted couch light stays deleted');
+  assert.deepEqual(merged.rooms.map(r => r.id), ['living', 'guest'], 'only rooms the new devices need');
+  assert.equal(warnings.length, 1);
+  assert.equal(new ConfigStore(dir, importFile).load().version, merged.version, 'same file is not merged twice');
+});
+test('merge skips devices whose entity is already configured', () => {
+  const dir = tmp(), importFile = join(tmp(), 'import.json');
+  writeFileSync(importFile, JSON.stringify(base()));
+  new ConfigStore(dir, importFile).load();
+  writeFileSync(importFile, JSON.stringify({ ...base(), devices: [{ ...base().devices[0], id: 'couch-2' }] }));
+  assert.deepEqual(new ConfigStore(dir, importFile).load().devices.map(d => d.id), ['couch']);
+});

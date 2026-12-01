@@ -1,4 +1,4 @@
-export type DeviceType = 'light' | 'switch' | 'fan' | 'climate' | 'tv' | 'media' | 'vacuum' | 'scene' | 'script' | 'sensor' | 'binary_sensor' | 'oven';
+export type DeviceType = 'light' | 'switch' | 'fan' | 'climate' | 'tv' | 'media' | 'vacuum' | 'scene' | 'script' | 'sensor' | 'binary_sensor' | 'oven' | 'dishwasher' | 'printer';
 export type Audience = 'guest' | 'owner';
 export interface Limits { minTemp?: number; maxTemp?: number; maxVolume?: number }
 export interface Room { id: string; name: string; icon: string }
@@ -29,6 +29,8 @@ export const DOMAINS: Record<DeviceType, string[]> = {
   sensor: ['sensor', 'weather'],
   binary_sensor: ['binary_sensor'],
   oven: ['sensor'],
+  dishwasher: ['sensor'],
+  printer: ['sensor'],
 };
 export const DEVICE_TYPES = Object.keys(DOMAINS) as DeviceType[];
 const QUICK_DOMAINS = ['scene', 'script'];

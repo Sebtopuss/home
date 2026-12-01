@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { DeviceView } from '../types.ts';
 import { Icon, TYPE_ICON } from '../icons.tsx';
 import { Sheet, Toggle, Range, IconButton, useAct, useOptimistic } from '../ui.tsx';
-import { openDevice, findDevice } from '../store.ts';
+import { openDevice, findDevice, view } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Art, Progress, nowPlaying } from './Media.tsx';
 import { cap, readingText, isOn } from './DeviceCard.tsx';
@@ -39,6 +39,8 @@ function Body({ d }: { d: DeviceView }) {
     case 'media': return <MediaDetail d={d} />;
     case 'vacuum': return <VacuumDetail d={d} />;
     case 'oven': return <OvenDetail d={d} />;
+    case 'dishwasher': return <DishwasherDetail d={d} />;
+    case 'printer': return <PrinterDetail d={d} />;
     case 'scene': case 'script': return <RunDetail d={d} />;
     default: return <Hero d={d} big={readingText(d)} />;
   }
@@ -331,6 +333,114 @@ function OvenDetail({ d }: { d: DeviceView }) {
             </div>
           )}
         </>
+      )}
+    </>
+  );
+}
+
+const clock = (iso: string | null) => (iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null);
+const duration = (sec: number | null) => {
+  if (sec === null || sec <= 0) return null;
+  const h = Math.floor(sec / 3600), m = Math.round((sec % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+};
+
+const DISH_STATUS: Record<string, string> = { ...OVEN_STATUS, run: 'Washing', finished: 'Clean', inactive: 'Off' };
+export function dishwasherStatus(d: DeviceView) {
+  const st = t(DISH_STATUS[String(d.attrs.status)] ?? cap(String(d.attrs.status ?? d.state)));
+  const at = clock(s(d.attrs.finish));
+  if (isOn(d)) return [st, at ? `${t('Ready at')} ${at}` : n(d.attrs.progress) !== null ? `${n(d.attrs.progress)}%` : null].filter(Boolean).join(' · ');
+  return [st, d.attrs.door === 'open' ? t('Door open') : null].filter(Boolean).join(' · ');
+}
+
+function DishwasherDetail({ d }: { d: DeviceView }) {
+  const progress = n(d.attrs.progress);
+  const at = clock(s(d.attrs.finish));
+  const door = s(d.attrs.door);
+  return (
+    <>
+      <div class="stats">
+        <div><small>{t('Status')}</small><b>{t(DISH_STATUS[String(d.attrs.status)] ?? cap(String(d.attrs.status)))}</b></div>
+        {door && <div><small>{t('Door')}</small><b>{t(cap(door))}</b></div>}
+        {s(d.attrs.program) && <div><small>{t('Programme')}</small><b>{String(d.attrs.program)}</b></div>}
+        {isOn(d) && at && <div><small>{t('Ready at')}</small><b>{at}</b></div>}
+      </div>
+      {isOn(d) && progress !== null && <div class="progress"><div class="bar"><i style={{ width: `${progress}%` }} /></div><div class="times"><span>{progress}%</span><span /></div></div>}
+      <p class="hint">{t('Start and stop the dishwasher on the machine itself.')}</p>
+    </>
+  );
+}
+
+const PRINT_STATUS: Record<string, string> = { printing: 'Printing', paused: 'Paused', completed: 'Done', complete: 'Done', idle: 'Idle', standby: 'Idle', preparing: 'Getting ready', heating: 'Heating up', error: 'Error', stopped: 'Stopped', cancelled: 'Stopped', offline: 'Offline' };
+const printStatusText = (d: DeviceView) => t(PRINT_STATUS[String(d.attrs.status)] ?? cap(String(d.attrs.status ?? d.state)));
+export function printerStatus(d: DeviceView) {
+  const pct = n(d.attrs.progress);
+  if (d.attrs.active === true) return [printStatusText(d), pct !== null ? `${pct}%` : null, duration(n(d.attrs.left)) ? `${duration(n(d.attrs.left))} ${t('left')}` : null].filter(Boolean).join(' · ');
+  return printStatusText(d);
+}
+
+function Snapshot({ id }: { id: string }) {
+  const [tick, setTick] = useState(() => Date.now());
+  const [ok, setOk] = useState(true);
+  useEffect(() => { const h = setInterval(() => setTick(Date.now()), 5000); return () => clearInterval(h); }, []);
+  if (!ok) return null;
+  return <img class="snapshot" src={`/api/camera/${encodeURIComponent(id)}?t=${tick}`} alt={t('Printer camera')} onError={() => setOk(false)} />;
+}
+
+function PrinterDetail({ d }: { d: DeviceView }) {
+  const { act, busy } = useAct(d.id);
+  const [light, setLight] = useOptimistic(d.attrs.light === 'on');
+  const [confirm, setConfirm] = useState(false);
+  const owner = view.value?.role === 'owner';
+  const active = d.attrs.active === true;
+  const paused = d.attrs.status === 'paused';
+  const pct = n(d.attrs.progress);
+  const left = duration(n(d.attrs.left));
+  const temp = (now: unknown, target: unknown) => {
+    const a = n(now), b = n(target);
+    if (a === null) return '–';
+    return <>{a}°{b && Math.abs(b - a) > 2 ? <small class="to"> → {b}°</small> : null}</>;
+  };
+  const done = left ? clock(new Date(Date.now() + n(d.attrs.left)! * 1000).toISOString()) : null;
+  return (
+    <>
+      {d.attrs.camera === true && <Snapshot id={d.id} />}
+      <div class="stats">
+        <div><small>{t('Status')}</small><b>{printStatusText(d)}</b></div>
+        {active && left && <div><small>{t('Time left')}</small><b>{left}</b></div>}
+        {active && done && <div><small>{t('Ready at')}</small><b>{done}</b></div>}
+      </div>
+      {s(d.attrs.file) && <p class="detail-file"><Icon name="printer" size={16} />{String(d.attrs.file)}</p>}
+      {pct !== null && (
+        <div class="progress"><div class="bar"><i style={{ width: `${pct}%` }} /></div>
+          <div class="times"><span>{pct}%</span><span>{n(d.attrs.layer) !== null && n(d.attrs.layers) ? `${t('Layer')} ${n(d.attrs.layer)} / ${n(d.attrs.layers)}` : ''}</span></div></div>
+      )}
+      <div class="stats">
+        <div><small>{t('Nozzle')}</small><b>{temp(d.attrs.nozzle, d.attrs.nozzleTarget)}</b></div>
+        <div><small>{t('Bed')}</small><b>{temp(d.attrs.bed, d.attrs.bedTarget)}</b></div>
+        {n(d.attrs.chamber) !== null && <div><small>{t('Inside')}</small><b>{n(d.attrs.chamber)}°</b></div>}
+      </div>
+      {s(d.attrs.filament) && d.attrs.filament !== 'normal' && <p class="notice"><Icon name="drop" size={16} />{t('Filament')}: {cap(String(d.attrs.filament))}</p>}
+      {d.attrs.light !== null && d.attrs.light !== undefined && (
+        <div class="row-line"><span>{t('Printer light')}</span><Toggle on={light} label={t('Printer light')} onFlip={v => { setLight(v); void act('light', v); }} /></div>
+      )}
+      {active && owner && (
+        confirm ? (
+          <div class="confirm">
+            <p>{t('Stop this print? It can’t be resumed.')}</p>
+            <div class="row-btns end">
+              <button type="button" class="pill" onClick={() => setConfirm(false)}>{t('Cancel')}</button>
+              <button type="button" class="pill danger" disabled={busy} onClick={async () => { buzz(); if (await act('stop', { confirmed: true })) setConfirm(false); }}>{t('Yes, stop')}</button>
+            </div>
+          </div>
+        ) : (
+          <div class="row-btns">
+            {paused
+              ? d.attrs.canResume === true && <button type="button" class="pill primary" disabled={busy} onClick={() => void act('resume')}><Icon name="play" size={18} />{t('Resume')}</button>
+              : d.attrs.canPause === true && <button type="button" class="pill" disabled={busy} onClick={() => void act('pause')}><Icon name="pause" size={18} />{t('Pause')}</button>}
+            {d.attrs.canStop === true && <button type="button" class="pill danger" disabled={busy} onClick={() => setConfirm(true)}><Icon name="close" size={18} />{t('Stop print')}</button>}
+          </div>
+        )
       )}
     </>
   );

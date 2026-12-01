@@ -96,7 +96,7 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
 
   const server = createServer((req, res) => {
     // Album art stand-in: a tiny coloured square, only with the right token, like HA's media proxy.
-    if (req.url?.startsWith('/api/media_player_proxy/') && req.headers.authorization === `Bearer ${token}`) {
+    if ((req.url?.startsWith('/api/media_player_proxy/') || req.url?.startsWith('/api/camera_proxy/')) && req.headers.authorization === `Bearer ${token}`) {
       const hue = [...req.url].reduce((h, c) => h + c.charCodeAt(0), 0) % 360;
       res.writeHead(200, { 'content-type': 'image/svg+xml' });
       res.end(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},70%,55%)"/><stop offset="1" stop-color="hsl(${(hue + 60) % 360},70%,35%)"/></linearGradient></defs><rect width="10" height="10" fill="url(#g)"/></svg>`);

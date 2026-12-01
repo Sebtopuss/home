@@ -291,3 +291,17 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .room-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .room-head .pill { margin-top: 10px; }
 .screen section + section .section-h { margin-top: 20px; }
+
+/* v3: owner login in the top bar, appliances */
+.owner-btn { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent-text); display: inline-flex; align-items: center; gap: 6px; font-weight: 800; font-size: 14px; cursor: pointer; white-space: nowrap; }
+.owner-btn.on { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.owner-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mini-bar { height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.mini-bar i { display: block; height: 100%; background: var(--accent); border-radius: inherit; transition: width .4s ease; }
+.snapshot { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 12px; }
+.detail-file { display: flex; gap: 8px; align-items: center; margin: 12px 0 0; font-weight: 700; overflow-wrap: anywhere; }
+.hint { color: var(--muted); font-size: 14px; margin: 12px 0 0; }
+.row-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font-weight: 700; }
+.detail-printer .stats + .stats { margin-top: 12px; }
+.detail-printer .progress, .detail-dishwasher .progress { margin-top: 12px; }
+.stats b small.to { display: inline; font-size: 13px; text-transform: none; letter-spacing: 0; }

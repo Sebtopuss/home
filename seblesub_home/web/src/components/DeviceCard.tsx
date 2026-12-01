@@ -5,7 +5,7 @@ import { Toggle, Range, IconButton, useAct, useOptimistic } from '../ui.tsx';
 import { openDevice } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Art, nowPlaying } from './Media.tsx';
-import { ovenStatus } from './Details.tsx';
+import { ovenStatus, dishwasherStatus, printerStatus } from './Details.tsx';
 
 const n = (v: unknown) => (typeof v === 'number' ? v : null);
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -13,7 +13,8 @@ export const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1).replace
 
 export function isOn(d: DeviceView) {
   if (!d.available) return false;
-  if (d.type === 'oven') return ['run', 'delayedstart', 'pause'].includes(String(d.attrs.status));
+  if (d.type === 'oven' || d.type === 'dishwasher') return ['run', 'delayedstart', 'pause'].includes(String(d.attrs.status));
+  if (d.type === 'printer') return d.attrs.active === true;
   if (d.type === 'climate') return d.attrs.action === 'heating' || (d.attrs.action == null && d.state === 'heat');
   return ['on', 'playing', 'cleaning', 'returning'].includes(d.state);
 }
@@ -91,6 +92,16 @@ function Oven({ d }: { d: DeviceView }) {
   return <Card d={d} lit={isOn(d)} sub={ovenStatus(d)}><Icon name="chevron" size={18} /></Card>;
 }
 
+function Appliance({ d, sub }: { d: DeviceView; sub: string }) {
+  const pct = n(d.attrs.progress);
+  return (
+    <Card d={d} lit={isOn(d)} sub={sub}
+      below={isOn(d) && pct !== null ? <div class="mini-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={d.name}><i style={{ width: `${pct}%` }} /></div> : null}>
+      <Icon name="chevron" size={18} />
+    </Card>
+  );
+}
+
 function Run({ d }: { d: DeviceView }) {
   const { act, busy } = useAct(d.id);
   return (
@@ -119,6 +130,8 @@ export function DeviceCard({ d }: { d: DeviceView }) {
     case 'tv': case 'media': return <Player d={d} />;
     case 'vacuum': return <Vacuum d={d} />;
     case 'oven': return <Oven d={d} />;
+    case 'dishwasher': return <Appliance d={d} sub={dishwasherStatus(d)} />;
+    case 'printer': return <Appliance d={d} sub={printerStatus(d)} />;
     case 'scene': case 'script': return <Run d={d} />;
     default: return <Reading d={d} />;
   }

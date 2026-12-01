@@ -6,7 +6,7 @@ import { theme, applyTheme, say, errorText } from '../store.ts';
 import { roomSummary, greeting } from '../summary.ts';
 import { PupAvatar } from '../components/PupAvatar.tsx';
 import { Art, nowPlaying } from '../components/Media.tsx';
-import { ovenStatus } from '../components/Details.tsx';
+import { ovenStatus, dishwasherStatus, printerStatus } from '../components/Details.tsx';
 import { isOn, cap } from '../components/DeviceCard.tsx';
 import { openDevice } from '../store.ts';
 import type { DeviceView } from '../types.ts';
@@ -31,6 +31,8 @@ function happening(d: DeviceView) {
   if (!isOn(d)) return null;
   if (d.type === 'tv' || d.type === 'media') { const np = nowPlaying(d); return np.title ? [np.title, np.line2].filter(Boolean).join(' · ') : np.app ?? t('On'); }
   if (d.type === 'oven') return ovenStatus(d);
+  if (d.type === 'dishwasher') return dishwasherStatus(d);
+  if (d.type === 'printer') return printerStatus(d);
   if (d.type === 'vacuum') return cap(String(d.attrs.status ?? d.state));
   return null;
 }
@@ -63,6 +65,9 @@ export function Home({ v }: { v: ViewModel }) {
       <div class="topbar">
         <span class="eyebrow">{new Date().toLocaleDateString(lang.value === 'nl' ? 'nl-NL' : 'en-GB', { weekday: 'long' })}</span>
         <div class="top-actions">
+          {v.role === 'owner'
+            ? <button type="button" class="owner-btn on" onClick={async () => { try { await api.lock(); say(t('Owner mode locked')); } catch (e) { say(errorText(e)); } }}><Icon name="lock" size={16} />{t('Lock')}</button>
+            : <button type="button" class="owner-btn" onClick={() => setOwner(true)}><Icon name="unlock" size={16} />{t('Owner login')}</button>}
           <button type="button" class="icon-btn small" aria-label={`${t('Theme')}: ${t(theme.value[0].toUpperCase() + theme.value.slice(1))}`} onClick={() => applyTheme(nextTheme)}>
             <Icon name={theme.value === 'auto' ? 'auto' : theme.value === 'dark' ? 'moon' : 'sun'} size={20} />
           </button>
@@ -108,11 +113,6 @@ export function Home({ v }: { v: ViewModel }) {
         <a class="card pupnote" href="#/pup"><PupAvatar avatar={v.pup.avatar} size={64} /><p><b>Pup{v.pup.mood ? ` · ${v.pup.mood}` : ''}</b><span>{v.pup.line}</span></p></a>
       )}
 
-      <footer class="foot">
-        {v.role === 'owner'
-          ? <button type="button" class="link-btn" onClick={async () => { try { await api.lock(); } catch (e) { say(errorText(e)); } }}><Icon name="lock" size={16} />{t('Lock')} {t('Owner mode').toLowerCase()}</button>
-          : <button type="button" class="link-btn" onClick={() => setOwner(true)}><Icon name="unlock" size={16} />{t('Owner')}</button>}
-      </footer>
       <OwnerSheet open={owner} onClose={() => setOwner(false)} />
     </main>
   );

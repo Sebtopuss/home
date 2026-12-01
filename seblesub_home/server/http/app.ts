@@ -8,6 +8,7 @@ import type { HaClient, EntityState, EntityInfo } from '../ha/client.ts';
 import { PupUnavailable, type PupClient, type PupThreads } from '../pup/client.ts';
 import { planAction, ActionError } from '../devices/adapters.ts';
 import { resolveOven, ovenView, planOven, type OvenParts } from '../devices/oven.ts';
+import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_ROLES, PRINTER_ROLES, isAppliance, type Parts } from '../devices/appliances.ts';
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
 import { buildView, type PupState } from '../devices/view.ts';
@@ -39,6 +40,11 @@ const COOKIE = 'sh_sid';
 const SUGGESTED: Record<string, DeviceType> = { light: 'light', switch: 'switch', input_boolean: 'switch', fan: 'fan', climate: 'climate', media_player: 'media', vacuum: 'vacuum', scene: 'scene', script: 'script', sensor: 'sensor', weather: 'sensor', binary_sensor: 'binary_sensor' };
 const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml' };
 const MAX_IMAGE = 4 * 1024 * 1024;
+const suggestType = (domain: string, entity: string): DeviceType | undefined => {
+  if (domain === 'sensor' && /operation_state$/.test(entity)) { if (/oven/.test(entity)) return 'oven'; if (/dishwasher/.test(entity)) return 'dishwasher'; }
+  if (domain === 'sensor' && /print_status$/.test(entity)) return 'printer';
+  return SUGGESTED[domain];
+};
 const PICKABLE = new Set(DEVICE_TYPES.flatMap(t => DOMAINS[t]));
 
 export function createApp(deps: AppDeps): Server {
@@ -53,16 +59,22 @@ export function createApp(deps: AppDeps): Server {
   const wwwDir = normalize(deps.wwwDir ?? '/homeassistant/www');
   const fetchExternal = deps.fetchExternal ?? ((url: string, signal: AbortSignal) => fetch(url, { signal, redirect: 'error' }));
 
-  // Ovens: the sibling entities (door, program, setpoint…) are looked up from HA's registry.
+  // Ovens, dishwashers and printers: the sibling entities (door, program, camera…) are looked up from HA's registry.
   let ovens = new Map<string, OvenParts>();
+  let appliances = new Map<string, Parts>();
   const refreshOvens = async () => {
-    const list = store.get().devices.filter(d => d.type === 'oven');
-    if (!list.length || !ha.connected) { if (!list.length) ovens = new Map(); return; }
+    const list = store.get().devices.filter(isAppliance);
+    if (!list.length || !ha.connected) { if (!list.length) { ovens = new Map(); appliances = new Map(); } return; }
     try {
       const rows = await ha.listEntities();
-      const next = new Map<string, OvenParts>();
-      for (const d of list) { const r = resolveOven(d.entity, rows); if (r) next.set(d.id, r); }
-      ovens = next;
+      const nextOvens = new Map<string, OvenParts>();
+      const next = new Map<string, Parts>();
+      for (const d of list) {
+        if (d.type === 'oven') { const r = resolveOven(d.entity, rows); if (r) nextOvens.set(d.id, r); continue; }
+        const r = resolveSiblings(d.entity, rows, d.type === 'printer' ? PRINTER_ROLES : DISHWASHER_ROLES);
+        if (r) next.set(d.id, r);
+      }
+      ovens = nextOvens; appliances = next;
       watchAll(store.get());
       schedulePush();
     } catch { /* retried on the next change or reconnect */ }
@@ -71,6 +83,7 @@ export function createApp(deps: AppDeps): Server {
   const watchAll = (c: Config) => ha.watch([
     ...c.devices.map(d => d.entity), ...c.quickActions.map(q => q.entity), pupEntity, avatarEntity,
     ...[...ovens.values()].flatMap(o => Object.values(o.parts) as string[]),
+    ...[...appliances.values()].flatMap(o => Object.values(o.parts)),
   ]);
   watchAll(store.get());
 
@@ -90,9 +103,13 @@ export function createApp(deps: AppDeps): Server {
   };
   const roleOf = (sid: string): Audience => (sessions.isOwner(sid) ? 'owner' : 'guest');
   const extraFor = (d: Config['devices'][number]) => {
-    if (d.type !== 'oven') return undefined;
-    const o = ovens.get(d.id);
-    return o ? ovenView(d, o, id => ha.get(id)) : undefined;
+    const get = (id: string) => ha.get(id);
+    if (d.type === 'oven') { const o = ovens.get(d.id); return o ? ovenView(d, o, get) : undefined; }
+    const p = appliances.get(d.id);
+    if (!p) return undefined;
+    if (d.type === 'dishwasher') return dishwasherView(p, get);
+    if (d.type === 'printer') return printerView(p, get);
+    return undefined;
   };
   const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor);
 
@@ -177,6 +194,24 @@ export function createApp(deps: AppDeps): Server {
     finally { clearTimeout(timer); }
   }
 
+  /** A still from a printer's camera, fetched by the server so HA's token never reaches the phone. */
+  async function serveCamera(res: ServerResponse, deviceId: string, role: Audience) {
+    const d = store.get().devices.find(x => x.id === deviceId);
+    const cam = d?.type === 'printer' ? appliances.get(d.id)?.parts.camera : undefined;
+    if (!d || !cam || (d.audience === 'owner' && role !== 'owner')) throw new HttpError(404, 'No camera.');
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    try {
+      const r = await ha.fetchPath(`/api/camera_proxy/${cam}`, ac.signal);
+      const type = r.headers.get('content-type')?.split(';')[0].trim() ?? '';
+      if (!r.ok || !/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(type)) throw new Error();
+      const data = Buffer.from(await r.arrayBuffer());
+      if (data.length > MAX_IMAGE) throw new Error();
+      image(res, type, data, 0);
+    } catch { throw new HttpError(404, 'No camera.'); }
+    finally { clearTimeout(timer); }
+  }
+
   async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     const ip = clientIp(req);
     if (!apiLimiter.hit(ip)) throw new HttpError(429, 'Please wait a moment.');
@@ -202,6 +237,7 @@ export function createApp(deps: AppDeps): Server {
     if (method === 'GET' && path === '/api/pup/thread') return json(res, 200, { messages: threads.get(sessions.key(sid)) });
     if (method === 'GET' && path === '/api/pup/avatar') return serveAvatar(res);
     if (method === 'GET' && path.startsWith('/api/art/')) return serveArt(res, decodeURIComponent(path.slice(9)), roleOf(sid));
+    if (method === 'GET' && path.startsWith('/api/camera/')) return serveCamera(res, decodeURIComponent(path.slice(12)), roleOf(sid));
     if (method === 'GET' && path === '/api/view') {
       if (!sessions.isOwner(sid)) throw new HttpError(403, 'Unlock owner mode first.');
       return json(res, 200, viewFor(url.searchParams.get('as') === 'guest' ? 'guest' : 'owner'));
@@ -221,7 +257,7 @@ export function createApp(deps: AppDeps): Server {
           .filter(e => PICKABLE.has(e.domain))
           .filter(e => !q || e.entity_id.includes(q) || e.name.toLowerCase().includes(q) || (e.area ?? '').toLowerCase().includes(q))
           .slice(0, 50)
-          .map(({ device_id: _d, ...e }) => ({ ...e, type: e.domain === 'sensor' && /operation_state$/.test(e.entity_id) && /oven/.test(e.entity_id) ? 'oven' : SUGGESTED[e.domain] }));
+          .map(({ device_id: _d, ...e }) => ({ ...e, type: suggestType(e.domain, e.entity_id) }));
         return json(res, 200, { entities });
       }
     }
@@ -271,6 +307,14 @@ export function createApp(deps: AppDeps): Server {
           const o = ovens.get(device.id);
           if (!o) { void refreshOvens(); throw new HttpError(409, 'Oven details are still loading. Try again in a moment.'); }
           const call = planOven(device, o, id => ha.get(id), body.action, body.value);
+          await ha.callService(call.domain, call.service, call.data);
+          return json(res, 200, { ok: true });
+        }
+        if (device?.type === 'dishwasher') throw new HttpError(400, 'The dishwasher is started on the machine itself.');
+        if (device?.type === 'printer') {
+          const p = appliances.get(device.id);
+          if (!p) { void refreshOvens(); throw new HttpError(409, 'Printer details are still loading. Try again in a moment.'); }
+          const call = planPrinter(p, id => ha.get(id), body.action, body.value, role === 'owner');
           await ha.callService(call.domain, call.service, call.data);
           return json(res, 200, { ok: true });
         }

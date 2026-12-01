@@ -101,3 +101,22 @@ test('oven start goes to Home Connect with the oven device id', async () => {
   const bad = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { program: 'pizza_setting', temperature: 300, minutes: 15, confirmed: true } } });
   assert.equal(bad.status, 400);
 });
+
+test('dishwasher and printer show their sibling sensors; printer camera is proxied', async () => {
+  const s = await guest();
+  await until(async () => (await call('GET', '/api/camera/printer', s)).status === 200);
+  const cam = await call('GET', '/api/camera/printer', s);
+  assert.match(cam.type, /image\//);
+  assert.equal((await call('GET', '/api/camera/oven', s)).status, 404, 'only printers have a camera');
+  const r = await call('POST', '/api/action', { ...s, body: { device: 'dishwasher', action: 'start' } });
+  assert.equal(r.status, 400, 'dishwasher is read-only');
+});
+
+test('printer light is for guests; pausing and stopping are owner-only', async () => {
+  const s = await guest();
+  const light = await call('POST', '/api/action', { ...s, body: { device: 'printer', action: 'light', value: false } });
+  assert.equal(light.status, 200, light.text);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'light', service: 'turn_off', data: { entity_id: 'light.demo_printer_light' } });
+  const pause = await call('POST', '/api/action', { ...s, body: { device: 'printer', action: 'pause' } });
+  assert.equal(pause.status, 403);
+});

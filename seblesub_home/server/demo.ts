@@ -22,10 +22,12 @@ export function demoConfig(): Config {
       { id: 'kitchen-spot', entity: 'light.demo_kitchen', type: 'light', name: 'Kitchen spot', room: 'kitchen', audience: 'guest' },
       { id: 'kitchen-speaker', entity: 'media_player.demo_kitchen_speaker', type: 'media', name: 'Kitchen speaker', room: 'kitchen', audience: 'guest', limits: { maxVolume: 60 } },
       { id: 'oven', entity: 'sensor.demo_oven_operation_state', type: 'oven', name: 'Oven', room: 'kitchen', audience: 'guest', limits: { minTemp: 50, maxTemp: 250 } },
-      { id: 'dishwasher', entity: 'binary_sensor.demo_dishwasher_door', type: 'binary_sensor', name: 'Dishwasher door', room: 'kitchen', audience: 'guest' },
+      { id: 'dishwasher', entity: 'sensor.demo_dishwasher_operation_state', type: 'dishwasher', name: 'Dishwasher', room: 'kitchen', audience: 'guest' },
       { id: 'guest-light', entity: 'light.demo_guest', type: 'light', name: 'Guest room light', room: 'guest', audience: 'guest' },
       { id: 'night-light', entity: 'input_boolean.demo_night_light', type: 'switch', name: 'Night light', room: 'guest', audience: 'guest' },
+      { id: 'printer', entity: 'sensor.demo_printer_print_status', type: 'printer', name: '3D printer', room: 'guest', audience: 'guest' },
       { id: 'garden', entity: 'light.demo_garden', type: 'light', name: 'Garden lamp', room: 'outside', audience: 'guest' },
+      { id: 'back-door', entity: 'binary_sensor.demo_back_door', type: 'binary_sensor', name: 'Back door', room: 'outside', audience: 'guest' },
       { id: 'outside-temp', entity: 'sensor.demo_outside_temp', type: 'sensor', name: 'Temperature', room: 'outside', audience: 'guest' },
       { id: 'bed-strip', entity: 'light.demo_bed_strip', type: 'light', name: 'Bed light strip', room: 'master', audience: 'owner' },
       { id: 'bed-tv', entity: 'media_player.demo_bed_tv', type: 'tv', name: 'Bedroom TV', room: 'master', audience: 'owner', limits: { maxVolume: 50 } },
@@ -62,7 +64,16 @@ export function demoStates(): EntityState[] {
     s('select.demo_oven_selected_program', 'cooking_oven_program_heating_mode_hot_air', { options: ['cooking_oven_program_heating_mode_hot_air', 'cooking_oven_program_heating_mode_top_bottom_heating', 'cooking_oven_program_heating_mode_pizza_setting', 'cooking_oven_program_heating_mode_hot_air_grilling', 'cooking_oven_program_heating_mode_keep_warm'] }),
     s('number.demo_oven_setpoint_temperature', '180', { min: 30, max: 275 }), s('button.demo_oven_stop_program', 'unknown'),
     s('sensor.pup_ai_avatar', 'idle', { entity_picture: '/local/pup-ai/demo/idle.svg', mood: 'curious', thought: 'The Roborock and I are not on speaking terms.' }),
-    s('binary_sensor.demo_dishwasher_door', 'off'),
+    s('sensor.demo_dishwasher_operation_state', 'run'), s('sensor.demo_dishwasher_door', 'closed'), s('sensor.demo_dishwasher_program_progress', '42', { unit_of_measurement: '%' }),
+    s('sensor.demo_dishwasher_program_finish_time', new Date(Date.now() + 68 * 60_000).toISOString()), s('select.demo_dishwasher_active_program', 'dishcare_dishwasher_program_eco_50'),
+    s('select.demo_dishwasher_selected_program', 'dishcare_dishwasher_program_eco_50'), s('binary_sensor.demo_dishwasher_remote_start', 'off'),
+    s('sensor.demo_printer_print_status', 'printing', { file: 'benchy_0.2mm_PLA.gcode' }), s('sensor.demo_printer_print_progress', '63', { unit_of_measurement: '%' }),
+    s('sensor.demo_printer_print_time_left', '2580', { unit_of_measurement: 's' }), s('sensor.demo_printer_working_layer', '118'), s('sensor.demo_printer_total_layers', '187'),
+    s('sensor.demo_printer_nozzle_temperature', '219.6', { unit_of_measurement: '°C' }), s('sensor.demo_printer_max_nozzle_temperature', '300'), s('number.demo_printer_nozzle_target', '220'),
+    s('sensor.demo_printer_bed_temperature', '60.1', { unit_of_measurement: '°C' }), s('number.demo_printer_bed_target', '60'), s('sensor.demo_printer_chamber_temperature', '31'),
+    s('sensor.demo_printer_filament_status', 'normal'), s('camera.demo_printer_camera', 'idle'), s('light.demo_printer_light', 'on', { supported_color_modes: ['onoff'] }),
+    s('button.demo_printer_pause_print', 'unknown'), s('button.demo_printer_resume_print', 'unknown'), s('button.demo_printer_stop_print', 'unknown'),
+    s('binary_sensor.demo_back_door', 'off', { device_class: 'door' }),
     s('sensor.demo_outside_temp', '8.4', { unit_of_measurement: '°C' }),
     s('script.demo_goodnight', 'off'), s('script.demo_all_off', 'off'),
     s('scene.demo_reading', 'scening'), s('scene.demo_movie', 'scening'),
@@ -70,8 +81,10 @@ export function demoStates(): EntityState[] {
   ];
 }
 
-/** Every demo oven entity belongs to one invented device, like Home Connect does it. */
-export const demoDevices = (): Record<string, string> => Object.fromEntries(demoStates().filter(x => x.entity_id.includes('demo_oven')).map(x => [x.entity_id, 'demo-oven-device']));
+/** Appliance entities belong to one invented device each, like Home Connect and the printer integration do it. */
+export const demoDevices = (): Record<string, string> => Object.fromEntries(demoStates()
+  .map(x => [x.entity_id, /demo_(oven|dishwasher|printer)_/.exec(x.entity_id)?.[1]] as const)
+  .filter((x): x is readonly [string, string] => !!x[1]).map(([e, k]) => [e, `demo-${k}-device`]));
 
 /** Stand-in for Pup AI's dashboard avatar (the real one is a PNG in HA's www folder). */
 export const DEMO_AVATAR = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M18 20 32 44 14 46Z" fill="#5d6673"/><path d="M82 20 68 44 86 46Z" fill="#5d6673"/><circle cx="50" cy="56" r="34" fill="#7b8592"/><path d="M50 30c-14 0-22 14-22 28 0 14 10 24 22 24s22-10 22-24c0-14-8-28-22-28z" fill="#f4f1eb"/><circle cx="39" cy="52" r="5" fill="#2a6fb0"/><circle cx="61" cy="52" r="5" fill="#2a6fb0"/><circle cx="40.5" cy="50.5" r="1.5" fill="#fff"/><circle cx="62.5" cy="50.5" r="1.5" fill="#fff"/><ellipse cx="50" cy="64" rx="6" ry="4.5" fill="#1b130b"/><path d="M44 72q6 5 12 0" stroke="#1b130b" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M26 30q24-22 48 0" stroke="#e8930c" stroke-width="7" fill="none" stroke-linecap="round"/></svg>`;

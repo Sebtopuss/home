@@ -26,13 +26,21 @@ When you are happy, stop the old add-on and change this add-on's port to 8099 un
 
 ## Adding devices
 
-Unlock owner mode (the **Owner** link at the bottom of Home), open **Settings** and tap
+Unlock owner mode (the **Owner login** button at the top of Home), open **Settings** and tap
 **Add a device**. Search for anything in Home Assistant, pick it, choose a room and whether
 guests may use it, then tap **Save**. Every phone updates straight away. Earlier versions of
 your settings are kept under **History** and can be restored.
 
 On first start the add-on imports `/homeassistant/seblesub_home/import.json` if it exists
-and no settings were saved yet.
+and no settings were saved yet. If that file changes later, devices in it that were never
+imported before are added on the next start (with their rooms); devices you already have, or
+deleted on purpose, are left alone.
+
+Appliances are added by their status sensor and the add-on finds the rest of the device itself:
+pick **Oven Operation state** or **Dishwasher Operation state** (Home Connect), or a 3D printer's
+**Print Status** sensor. The dishwasher is status only. The printer shows its camera, progress,
+time left, layers and temperatures, and has its light switch; pausing and stopping a print is
+owner-only and asks first.
 
 ## Safety
 
