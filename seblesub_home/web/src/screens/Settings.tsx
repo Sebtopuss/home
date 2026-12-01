@@ -8,7 +8,7 @@ import { Sheet, Toggle } from '../ui.tsx';
 
 const TYPE_LABEL: Record<DeviceType, string> = {
   light: 'Light', switch: 'Switch', fan: 'Fan', climate: 'Heating', tv: 'TV', media: 'Speaker', vacuum: 'Vacuum',
-  scene: 'Scene', script: 'Script', sensor: 'Reading', binary_sensor: 'Open/closed sensor',
+  scene: 'Scene', script: 'Script', sensor: 'Reading', binary_sensor: 'Open/closed sensor', oven: 'Oven (Home Connect)',
 };
 const typesFor = (entity: string) => DEVICE_TYPES.filter(t => DOMAINS[t].includes(entity.split('.')[0]));
 
@@ -234,10 +234,10 @@ function DeviceEditor({ initial, isNew, rooms, onClose, onSave, onDelete }:
           <label><input type="radio" name="aud" checked={d.audience === 'guest'} onChange={() => set({ audience: 'guest' })} />Everyone</label>
           <label><input type="radio" name="aud" checked={d.audience === 'owner'} onChange={() => set({ audience: 'owner' })} />Only me</label>
         </fieldset>
-        {d.type === 'climate' && (
+        {(d.type === 'climate' || d.type === 'oven') && (
           <div class="two">
-            <label class="field"><span>Lowest °C</span><input type="number" min={5} max={30} step={0.5} value={lim.minTemp ?? 18} onInput={e => setLim('minTemp', Number((e.target as HTMLInputElement).value))} /></label>
-            <label class="field"><span>Highest °C</span><input type="number" min={5} max={30} step={0.5} value={lim.maxTemp ?? 22} onInput={e => setLim('maxTemp', Number((e.target as HTMLInputElement).value))} /></label>
+            <label class="field"><span>Lowest °C</span><input type="number" min={d.type === 'oven' ? 30 : 5} max={d.type === 'oven' ? 275 : 30} step={d.type === 'oven' ? 5 : 0.5} value={lim.minTemp ?? (d.type === 'oven' ? 50 : 18)} onInput={e => setLim('minTemp', Number((e.target as HTMLInputElement).value))} /></label>
+            <label class="field"><span>Highest °C</span><input type="number" min={d.type === 'oven' ? 30 : 5} max={d.type === 'oven' ? 275 : 30} step={d.type === 'oven' ? 5 : 0.5} value={lim.maxTemp ?? (d.type === 'oven' ? 250 : 22)} onInput={e => setLim('maxTemp', Number((e.target as HTMLInputElement).value))} /></label>
           </div>
         )}
         {(d.type === 'tv' || d.type === 'media') && (

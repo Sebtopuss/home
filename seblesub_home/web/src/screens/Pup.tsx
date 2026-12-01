@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ViewModel, ChatMessage } from '../types.ts';
 import { api } from '../api.ts';
 import { errorText } from '../store.ts';
-import { PupFace } from '../components/PupFace.tsx';
+import { PupAvatar } from '../components/PupAvatar.tsx';
 import { Icon } from '../icons.tsx';
 import { t } from '../i18n.ts';
 
@@ -39,7 +39,7 @@ export function Pup({ v }: { v: ViewModel }) {
   return (
     <main class="screen pup-screen">
       <div class="pup-hero">
-        <PupFace size={96} sleepy={napping} />
+        <PupAvatar avatar={v.pup.avatar} size={168} sleepy={napping} />
         {v.pup.mood && <span class="mood">{v.pup.mood}</span>}
         {v.pup.line && <p class="pup-line">“{v.pup.line}”</p>}
       </div>

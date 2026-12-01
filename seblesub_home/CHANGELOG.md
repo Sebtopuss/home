@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.2
+
+- Tap any device for a full popup: TVs and speakers show artwork, what's playing, progress, skip,
+  volume, a remote with channel buttons and an app/input picker; lights get warm/cool white and colours;
+  heating shows humidity and whether it is heating; the vacuum gets suction levels and "find it".
+- Oven support (Home Connect): programme, temperature and time with a confirm step; it explains why it
+  can't start (door open, remote start off…) and shows progress and a stop button while cooking.
+- Pup now uses the same live picture as your Home Assistant dashboards.
+- Home has a "Happening now" strip; rooms are grouped and get a "Lights off" button.
+
 ## 1.0.0-beta.1
 
 First version of the rebuild.

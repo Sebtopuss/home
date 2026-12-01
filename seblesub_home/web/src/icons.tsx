@@ -25,6 +25,7 @@ const P: Record<string, string> = {
   sparkle: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
   gauge: 'M4 18a8 8 0 1 1 16 0M12 18l4-6',
   door: 'M6 3h10v18H6zM16 21h3M13 12h.01',
+  oven: 'M4 4h16v16H4zM4 9h16M8 6.5h.01M12 6.5h.01M16 6.5h.01M8 13h8v4H8z',
   table: 'M3 9h18M5 9v11M19 9v11M7 9l2-4h6l2 4',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
   stairs: 'M3 20h5v-5h5v-5h5V5h3',
@@ -58,10 +59,12 @@ const P: Record<string, string> = {
   globe: 'M12 12m-9 0a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
   wifi: 'M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0M12 19.5h.01',
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
+  shuffle: 'M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3',
+  repeat: 'M4 11V9a3 3 0 0 1 3-3h12l-3-3M20 13v2a3 3 0 0 1-3 3H5l3 3',
   dot: 'M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 };
 
-export const ICON_NAMES = ['home', 'sofa', 'cooking', 'bed', 'tree', 'moon', 'sun', 'film', 'power', 'star', 'bulb', 'plug', 'fan', 'thermo', 'tv', 'speaker', 'robot', 'sparkle', 'door', 'table', 'drop', 'stairs', 'music', 'gauge'];
+export const ICON_NAMES = ['home', 'sofa', 'cooking', 'bed', 'tree', 'moon', 'sun', 'film', 'power', 'star', 'bulb', 'plug', 'fan', 'thermo', 'tv', 'speaker', 'robot', 'sparkle', 'door', 'table', 'drop', 'stairs', 'oven', 'music', 'gauge'];
 
 export function Icon({ name, size = 22, label }: { name: string; size?: number; label?: string }) {
   return (
@@ -73,6 +76,6 @@ export function Icon({ name, size = 22, label }: { name: string; size?: number; 
 }
 
 export const TYPE_ICON: Record<string, string> = {
-  light: 'bulb', switch: 'plug', fan: 'fan', climate: 'thermo', tv: 'tv', media: 'speaker', vacuum: 'robot',
+  light: 'bulb', switch: 'plug', fan: 'fan', climate: 'thermo', tv: 'tv', media: 'speaker', vacuum: 'robot', oven: 'oven',
   scene: 'sparkle', script: 'sparkle', sensor: 'gauge', binary_sensor: 'door',
 };

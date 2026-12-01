@@ -11,6 +11,7 @@ import { Rooms, Room, Music } from './screens/Rooms.tsx';
 import { Pup } from './screens/Pup.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { PupFace } from './components/PupFace.tsx';
+import { DeviceSheet } from './components/Details.tsx';
 
 function useHash() {
   const [hash, setHash] = useState(location.hash || '#/');
@@ -58,6 +59,7 @@ function App() {
       <OfflineBanner />
       {screen}
       {toast.value && <div class="toast" role="status" key={toast.value.id}>{toast.value.text}</div>}
+      <DeviceSheet />
       <TabBar tabs={tabs} current={current} />
     </div>
   );

@@ -59,3 +59,11 @@ export async function connect() {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && link.value !== 'live') void connect();
 });
+
+// ---- the one device popup ----
+export const openDevice = signal<string | null>(null);
+export const findDevice = (id: string | null) => {
+  if (!id || !view.value) return null;
+  for (const r of view.value.rooms) { const d = r.devices.find(x => x.id === id); if (d) return { d, room: r.name }; }
+  return null;
+};

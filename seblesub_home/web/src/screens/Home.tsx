@@ -4,7 +4,13 @@ import { Icon } from '../icons.tsx';
 import { t, lang, setLang } from '../i18n.ts';
 import { theme, applyTheme, say, errorText } from '../store.ts';
 import { roomSummary, greeting } from '../summary.ts';
-import { PupFace } from '../components/PupFace.tsx';
+import { PupAvatar } from '../components/PupAvatar.tsx';
+import { Art, nowPlaying } from '../components/Media.tsx';
+import { ovenStatus } from '../components/Details.tsx';
+import { isOn, cap } from '../components/DeviceCard.tsx';
+import { openDevice } from '../store.ts';
+import type { DeviceView } from '../types.ts';
+import { TYPE_ICON } from '../icons.tsx';
 import { OwnerSheet } from '../components/OwnerSheet.tsx';
 import { api } from '../api.ts';
 
@@ -18,6 +24,33 @@ function QuickAction({ id, name, icon }: { id: string; name: string; icon: strin
     }}>
       <span class="quick-icon"><Icon name={state === 'done' ? 'check' : icon} /></span>{name}
     </button>
+  );
+}
+
+function happening(d: DeviceView) {
+  if (!isOn(d)) return null;
+  if (d.type === 'tv' || d.type === 'media') { const np = nowPlaying(d); return np.title ? [np.title, np.line2].filter(Boolean).join(' · ') : np.app ?? t('On'); }
+  if (d.type === 'oven') return ovenStatus(d);
+  if (d.type === 'vacuum') return cap(String(d.attrs.status ?? d.state));
+  return null;
+}
+
+/** Things worth a glance: what's playing, the oven, the vacuum. Tap to open the full controls. */
+function HappeningNow({ v }: { v: ViewModel }) {
+  const items = v.rooms.flatMap(r => r.devices.map(d => ({ d, text: happening(d) }))).filter(x => x.text);
+  if (!items.length) return null;
+  return (
+    <section aria-labelledby="now-h">
+      <h2 id="now-h" class="section-h">{t('Happening now')}</h2>
+      <div class="now-strip">
+        {items.map(({ d, text }) => (
+          <button type="button" class="now-item" onClick={() => { openDevice.value = d.id; }}>
+            {d.type === 'tv' || d.type === 'media' ? <Art d={d} size={52} /> : <span class="art art-empty" style={{ '--s': '52px' }}><Icon name={TYPE_ICON[d.type]} /></span>}
+            <span><b>{d.name}</b><small>{text}</small></span>
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -45,6 +78,8 @@ export function Home({ v }: { v: ViewModel }) {
         <div class="chips">{sensors.map(d => <span class="chip">{d.name} {String(d.attrs.value ?? d.state)}{d.attrs.unit ? String(d.attrs.unit) : ''}</span>)}</div>
       )}
 
+      <HappeningNow v={v} />
+
       {v.quickActions.length > 0 && (
         <section aria-labelledby="qa-h">
           <h2 id="qa-h" class="section-h">{t('Shortcuts')}</h2>
@@ -70,7 +105,7 @@ export function Home({ v }: { v: ViewModel }) {
       </section>
 
       {v.pup.enabled && v.pup.line && (
-        <a class="card pupnote" href="#/pup"><PupFace size={44} /><p><b>Pup:</b> {v.pup.line}</p></a>
+        <a class="card pupnote" href="#/pup"><PupAvatar avatar={v.pup.avatar} size={64} /><p><b>Pup{v.pup.mood ? ` · ${v.pup.mood}` : ''}</b><span>{v.pup.line}</span></p></a>
       )}
 
       <footer class="foot">
