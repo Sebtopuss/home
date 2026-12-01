@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveTvLink, tvLinkAttrs, resolvePc, pcAttrs, planPc, resolveRoomClimate, climateView } from '../server/devices/links.ts';
+import type { EntityInfo, EntityState } from '../server/ha/client.ts';
+
+const row = (entity_id: string, extra: Partial<EntityInfo> = {}): EntityInfo => ({ entity_id, name: entity_id, area: null, domain: entity_id.split('.')[0], ...extra });
+const st = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): EntityState => ({ entity_id, state, attributes });
+
+test('TV companion is found by MAC, plus its wake-on-LAN button', () => {
+  const rows = [
+    row('media_player.tv', { device_id: 'tv', macs: ['20:28:bc:25:3b:fc'] }),
+    row('binary_sensor.c1_power', { device_id: 'mqtt', macs: ['20:28:bc:25:3b:fc'] }),
+    row('sensor.c1_picture_mode', { device_id: 'mqtt', macs: ['20:28:bc:25:3b:fc'] }),
+    row('sensor.other_picture_mode', { device_id: 'x', macs: ['00:00:00:00:00:01'] }),
+    row('button.wake_on_lan_20_28_bc_25_3b_fc'),
+  ];
+  const l = resolveTvLink('media_player.tv', rows)!;
+  assert.equal(l.wake, 'button.wake_on_lan_20_28_bc_25_3b_fc');
+  assert.equal(l.parts.picture, 'sensor.c1_picture_mode');
+  const get = (id: string) => [st('binary_sensor.c1_power', 'off'), st('sensor.c1_picture_mode', 'cinema_home')].find(x => x.entity_id === id);
+  const a = tvLinkAttrs(l, get);
+  assert.equal(a.linkedPower, 'off');
+  assert.deepEqual(a.infoLabels, ['Picture mode']);
+  assert.deepEqual(a.infoValues, ['cinema home']);
+  assert.equal(resolveTvLink('media_player.tv', [row('media_player.tv')]), null);
+});
+
+test('PC buttons are grouped; power needs the owner and a confirm', () => {
+  const rows = [row('media_player.attic_pc', { name: 'CAMPUTOR' }), ...['open_firefox', 'volume_up', 'show_on_second_monitor'].map(x => row(`button.camputor_pup_pc_${x}`)),
+    row('button.camputor_satellite_camputor_satellite_sleep'), row('button.camputor_satellite_camputor_satellite_sleepsda'), row('sensor.camputor_pup_pc_performance')];
+  const p = resolvePc('media_player.attic_pc', rows);
+  const a = pcAttrs(p, id => (id === 'sensor.camputor_pup_pc_performance' ? st(id, '{"gpu":15,"vram":18.8,"ollama":false}') : undefined));
+  assert.deepEqual(a.appLabels, ['Firefox']);
+  assert.deepEqual(a.otherLabels, ['Show on second monitor']);
+  assert.deepEqual(a.media, ['volume_up']);
+  assert.deepEqual(a.power, ['sleep']);
+  assert.equal(a.gpu, 15);
+  assert.equal(planPc(p, 'open', 'button.camputor_pup_pc_open_firefox', false).data.entity_id, 'button.camputor_pup_pc_open_firefox');
+  assert.throws(() => planPc(p, 'power', { key: 'sleep', confirmed: true }, false), /owner/);
+  assert.throws(() => planPc(p, 'power', { key: 'sleep' }, true), /Confirm/);
+  assert.equal(planPc(p, 'power', { key: 'sleep', confirmed: true }, true).data.entity_id, 'button.camputor_satellite_camputor_satellite_sleep');
+  assert.throws(() => planPc(p, 'open', 'button.elsewhere', true), /not allowed/);
+});
+
+test('room climate picks room sensors by area, skipping device internals', () => {
+  const rows = [
+    row('sensor.study_temp', { area: 'Study room', device_class: 'temperature' }),
+    row('sensor.camputor_gpu_temperature', { area: 'Study room', device_class: 'temperature' }),
+    row('sensor.study_humidity', { area: 'Study room', device_class: 'humidity' }),
+    row('sensor.bedroom_temp_sensor_temperature', { area: 'Bedroom', device_class: 'temperature' }),
+  ];
+  assert.deepEqual(resolveRoomClimate({ id: 'study', name: 'Study', icon: 'desk' }, rows), { temp: 'sensor.study_temp', humidity: 'sensor.study_humidity' });
+  assert.deepEqual(resolveRoomClimate({ id: 'master-bedroom', name: 'Master bedroom', icon: 'moon' }, rows), { temp: 'sensor.bedroom_temp_sensor_temperature', humidity: null });
+  assert.deepEqual(climateView({ temp: 'sensor.t', humidity: 'sensor.h' }, id => (id === 'sensor.t' ? st(id, '21.26') : st(id, '48.6'))), { temp: 21.3, humidity: 49 });
+});

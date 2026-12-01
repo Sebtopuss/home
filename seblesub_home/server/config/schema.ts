@@ -1,4 +1,4 @@
-export type DeviceType = 'light' | 'switch' | 'fan' | 'climate' | 'tv' | 'media' | 'vacuum' | 'scene' | 'script' | 'sensor' | 'binary_sensor' | 'oven' | 'dishwasher' | 'printer' | 'alarm';
+export type DeviceType = 'light' | 'switch' | 'fan' | 'climate' | 'tv' | 'media' | 'vacuum' | 'scene' | 'script' | 'sensor' | 'binary_sensor' | 'oven' | 'dishwasher' | 'printer' | 'alarm' | 'pc';
 export type Audience = 'guest' | 'owner';
 export interface Limits { minTemp?: number; maxTemp?: number; maxVolume?: number }
 export interface Room { id: string; name: string; icon: string }
@@ -32,6 +32,7 @@ export const DOMAINS: Record<DeviceType, string[]> = {
   dishwasher: ['sensor'],
   printer: ['sensor'],
   alarm: ['automation'],
+  pc: ['media_player'],
 };
 export const DEVICE_TYPES = Object.keys(DOMAINS) as DeviceType[];
 const QUICK_DOMAINS = ['scene', 'script'];
@@ -40,7 +41,7 @@ const ENTITY = /^([a-z_]+)\.[a-z0-9_]{1,200}$/;
 
 export function defaultLimits(type: DeviceType): Limits | undefined {
   if (type === 'climate') return { minTemp: 18, maxTemp: 22 };
-  if (type === 'tv' || type === 'media') return { maxVolume: 60 };
+  if (type === 'tv' || type === 'media' || type === 'pc') return { maxVolume: 60 };
   if (type === 'oven') return { minTemp: 50, maxTemp: 250 };
   return undefined;
 }
@@ -79,7 +80,7 @@ function limits(type: DeviceType, raw: unknown, what: string): Limits | undefine
     if (typeof min !== 'number' || typeof max !== 'number' || min < 30 || max > 275 || min > max) fail(`${what} oven limits must be between 30 and 275 °C, lowest first`);
     out.minTemp = min as number; out.maxTemp = max as number;
   }
-  if (type === 'tv' || type === 'media') {
+  if (type === 'tv' || type === 'media' || type === 'pc') {
     const v = l.maxVolume ?? 60;
     if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > 100) fail(`${what} volume cap must be 0–100 %`);
     out.maxVolume = v as number;

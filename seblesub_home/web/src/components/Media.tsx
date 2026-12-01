@@ -36,6 +36,6 @@ export function Progress({ d }: { d: DeviceView }) {
 
 export function nowPlaying(d: DeviceView) {
   const s = (v: unknown) => (typeof v === 'string' && v ? v : null);
-  const title = s(d.attrs.title), artist = s(d.attrs.artist), series = s(d.attrs.series), app = s(d.attrs.app) ?? s(d.attrs.source);
+  const title = s(d.attrs.title), artist = s(d.attrs.artist), series = s(d.attrs.series), app = s(d.attrs.app) ?? s(d.attrs.source) ?? s(d.attrs.linkedApp);
   return { title, line2: artist ?? series ?? (title ? app : null), app };
 }

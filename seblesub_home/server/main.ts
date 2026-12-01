@@ -8,7 +8,7 @@ import { HaClient } from './ha/client.ts';
 import { startFakeHa } from './ha/fake.ts';
 import { PupClient, PupThreads } from './pup/client.ts';
 import { createApp } from './http/app.ts';
-import { demoConfig, demoStates, demoPupFetch, demoDevices, DEMO_AVATAR } from './demo.ts';
+import { demoConfig, demoStates, demoPupFetch, demoRegistry, DEMO_AVATAR } from './demo.ts';
 
 const demo = process.argv.includes('--demo');
 const publicDir = process.env.SEBLESUB_PUBLIC ?? join(import.meta.dirname, '..', 'dist');
@@ -20,7 +20,7 @@ async function main() {
     const port = Number(process.env.PORT ?? 8100);
     const dataDir = mkdtempSync(join(tmpdir(), 'seblesub-demo-'));
     writeFileSync(join(dataDir, 'import.json'), JSON.stringify(demoConfig()));
-    const fake = await startFakeHa(demoStates(), { token: 'demo', entityDevices: demoDevices() });
+    const fake = await startFakeHa(demoStates(), { token: 'demo', ...demoRegistry() });
     mkdirSync(join(dataDir, 'www', 'pup-ai', 'demo'), { recursive: true });
     writeFileSync(join(dataDir, 'www', 'pup-ai', 'demo', 'idle.svg'), DEMO_AVATAR);
     const options: Options = { networks: [], hosts: [`127.0.0.1:${port}`, `localhost:${port}`], ownerPassword: 'demo-owner' };

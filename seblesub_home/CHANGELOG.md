@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-beta.5
+
+- TV: turns on with its wake-on-LAN button when it is off, and a "TV details" list shows what its
+  MQTT companion reports (picture mode, HDR, signal, sound output, panel hours…). Both are found automatically.
+- PC control (HASS.Agent): what's playing, media keys, volume, open apps, GPU and video memory,
+  Pup's AI model and Discord status; sleep and shut down for the owner, with a confirm step.
+- Every room shows its temperature and humidity, found from the sensors in the matching HA area.
+- Cleaner room summaries ("1 of 2 lights on · TV on"), tiles only glow when lights are on, and the
+  two loose temperature chips on Home are gone.
+
 ## 1.0.0-beta.4
 
 - Wake-up alarm for a room (the old guest sleep mode, improved): pick a time, motion lights stay

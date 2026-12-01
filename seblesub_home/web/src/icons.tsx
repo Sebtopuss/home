@@ -29,6 +29,8 @@ const P: Record<string, string> = {
   table: 'M3 9h18M5 9v11M19 9v11M7 9l2-4h6l2 4',
   drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
   stairs: 'M3 20h5v-5h5v-5h5V5h3',
+  desk: 'M3 10h18M5 10v10M19 10v10M14 10v5h5M7 4h6v6H7z',
+  pc: 'M3 4h18v12H3zM8 20h8M12 16v4',
   alarm: 'M12 13m-7 0a7 7 0 1 0 14 0 7 7 0 1 0-14 0M12 9v4l2.5 2M4 5l3-2M20 5l-3-2',
   dishwasher: 'M5 3h14v18H5zM5 7h14M8 5h.01M11 5h.01M12 14m-4 0a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
   printer: 'M4 3h16v4H4zM6 7v12M18 7v12M4 21h16M10 7v4l2 2 2-2V7M9 18h6',
@@ -68,7 +70,7 @@ const P: Record<string, string> = {
   dot: 'M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 };
 
-export const ICON_NAMES = ['home', 'sofa', 'cooking', 'bed', 'tree', 'moon', 'sun', 'film', 'power', 'star', 'bulb', 'plug', 'fan', 'thermo', 'tv', 'speaker', 'robot', 'sparkle', 'door', 'table', 'drop', 'stairs', 'oven', 'dishwasher', 'printer', 'alarm', 'music', 'gauge'];
+export const ICON_NAMES = ['home', 'sofa', 'cooking', 'bed', 'tree', 'moon', 'sun', 'film', 'power', 'star', 'bulb', 'plug', 'fan', 'thermo', 'tv', 'speaker', 'robot', 'sparkle', 'door', 'table', 'drop', 'stairs', 'oven', 'dishwasher', 'printer', 'alarm', 'desk', 'pc', 'music', 'gauge'];
 
 export function Icon({ name, size = 22, label }: { name: string; size?: number; label?: string }) {
   return (
@@ -80,6 +82,6 @@ export function Icon({ name, size = 22, label }: { name: string; size?: number; 
 }
 
 export const TYPE_ICON: Record<string, string> = {
-  light: 'bulb', switch: 'plug', fan: 'fan', climate: 'thermo', tv: 'tv', media: 'speaker', vacuum: 'robot', oven: 'oven', dishwasher: 'dishwasher', printer: 'printer', alarm: 'alarm',
+  light: 'bulb', switch: 'plug', fan: 'fan', climate: 'thermo', tv: 'tv', media: 'speaker', vacuum: 'robot', oven: 'oven', dishwasher: 'dishwasher', printer: 'printer', alarm: 'alarm', pc: 'pc',
   scene: 'sparkle', script: 'sparkle', sensor: 'gauge', binary_sensor: 'door',
 };

@@ -36,6 +36,7 @@ function Body({ d }: { d: DeviceView }) {
     case 'switch': case 'fan': return <SwitchDetail d={d} />;
     case 'climate': return <ClimateDetail d={d} />;
     case 'tv': return <TvDetail d={d} />;
+    case 'pc': return <PcDetail d={d} />;
     case 'media': return <MediaDetail d={d} />;
     case 'vacuum': return <VacuumDetail d={d} />;
     case 'oven': return <OvenDetail d={d} />;
@@ -203,13 +204,22 @@ function TvDetail({ d }: { d: DeviceView }) {
       : <button type="button" class="pill small" onClick={() => { buzz(); void act('button', b); }}>{label}</button>
   );
   const shown = sources.filter(x => !q || x.toLowerCase().includes(q.toLowerCase()));
+  const remoteReady = d.attrs.volume !== undefined;
   return (
     <>
       <div class="tv-top">
         <span>{power ? t('On') : t('Off')}</span>
         <Toggle on={power} label={t('Power')} onFlip={v => { buzz(); setPower(v); void act('power', v); }} />
       </div>
-      {power && (
+      {!power && d.attrs.canWake === true && (
+        <div class="off-panel">
+          <Icon name="tv" size={40} />
+          <p>{t('The TV is off.')}</p>
+          <button type="button" class="pill primary wide" disabled={busy} onClick={() => { buzz(); setPower(true); void act('power', true); }}><Icon name="power" size={18} />{t('Turn on TV')}</button>
+        </div>
+      )}
+      {power && !remoteReady && <p class="notice"><Icon name="wifi" size={16} />{t('Starting up… the remote connects in a moment.')}</p>}
+      {power && remoteReady && (
         <>
           <NowPlaying d={d} />
           <Transport d={d} act={act} busy={busy} />
@@ -246,6 +256,87 @@ function TvDetail({ d }: { d: DeviceView }) {
           )}
         </>
       )}
+      <InfoList labels={list(d.attrs.infoLabels)} values={list(d.attrs.infoValues)} title={t('TV details')} />
+    </>
+  );
+}
+
+/** A tidy, collapsible list of read-only facts about a device. */
+function InfoList({ labels, values, title }: { labels: string[]; values: string[]; title: string }) {
+  if (!labels.length) return null;
+  return (
+    <details class="info-list">
+      <summary>{title}<Icon name="chevron" size={16} /></summary>
+      <dl>{labels.map((l, i) => <div><dt>{t(l)}</dt><dd>{t(cap(values[i] ?? '')).replace(/\bTv\b/g, 'TV')}</dd></div>)}</dl>
+    </details>
+  );
+}
+
+const POWER_LABEL: Record<string, string> = { sleep: 'Sleep', shutdown: 'Shut down', restart: 'Restart', hibernate: 'Hibernate', lock: 'Lock', logoff: 'Sign out' };
+const MEDIA_ICON: Record<string, [string, string]> = { previous: ['prev', 'Previous'], play_pause: ['playpause', 'Play or pause'], next: ['next', 'Next'], volume_down: ['minus', 'Volume down'], mute: ['mute', 'Mute'], volume_up: ['plus', 'Volume up'] };
+
+function PcDetail({ d }: { d: DeviceView }) {
+  const { act, busy } = useAct(d.id);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const owner = view.value?.role === 'owner';
+  const online = d.state !== 'off' && d.state !== 'unavailable';
+  const apps = list(d.attrs.apps), appLabels = list(d.attrs.appLabels), other = list(d.attrs.other), otherLabels = list(d.attrs.otherLabels);
+  const media = list(d.attrs.media), power = list(d.attrs.power);
+  const gpu = n(d.attrs.gpu), vram = n(d.attrs.vram);
+  const np = nowPlaying(d);
+  return (
+    <>
+      <div class="stats">
+        <div><small>{t('Status')}</small><b>{online ? t('On') : t('Off or asleep')}</b></div>
+        {gpu !== null && <div><small>{t('Graphics card')}</small><b>{Math.round(gpu)}%</b></div>}
+        {vram !== null && <div><small>{t('Video memory')}</small><b>{vram} GB</b></div>}
+      </div>
+      {(d.attrs.aiLoaded !== null && d.attrs.aiLoaded !== undefined) || s(d.attrs.voice) ? (
+        <div class="chips status-chips">
+          {typeof d.attrs.aiLoaded === 'boolean' && <span class="chip">{d.attrs.aiLoaded ? t('Pup’s AI model is loaded') : t('Pup’s AI model is not loaded')}</span>}
+          {s(d.attrs.voice) && <span class="chip">Discord: {t(cap(String(d.attrs.voice)))}</span>}
+        </div>
+      ) : null}
+      {online && (
+        <>
+          <h3 class="sheet-sub">{t('Playing on the PC')}</h3>
+          <div class="pc-now"><b>{np.title ?? t('Nothing playing')}</b>{np.line2 && <span>{np.line2}</span>}</div>
+          {media.length > 0 ? (
+            <div class="transport wide">{['previous', 'play_pause', 'next', ...(n(d.attrs.volume) === null ? ['volume_down', 'mute', 'volume_up'] : [])].filter(k => media.includes(k)).map(k => (
+              <IconButton icon={MEDIA_ICON[k][0]} label={t(MEDIA_ICON[k][1])} primary={k === 'play_pause'} disabled={busy} onClick={() => { buzz(); void act('media', k); }} />
+            ))}</div>
+          ) : <Transport d={d} act={act} busy={busy} />}
+          <Volume d={d} act={act} />
+          {apps.length > 0 && (
+            <>
+              <h3 class="sheet-sub">{t('Open on the PC')}</h3>
+              <div class="app-grid">{apps.map((a, i) => (
+                <button type="button" class="app-tile" disabled={busy} onClick={() => { buzz(); void act('open', a); }}>
+                  <span class="app-mono">{(appLabels[i] ?? '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2)}</span><span>{appLabels[i]}</span>
+                </button>
+              ))}</div>
+            </>
+          )}
+          {other.length > 0 && <div class="row-btns">{other.map((o, i) => <button type="button" class="pill small" disabled={busy} onClick={() => void act('open', o)}>{t(otherLabels[i] ?? o)}</button>)}</div>}
+          {owner && power.length > 0 && (
+            <>
+              <h3 class="sheet-sub">{t('Power')}</h3>
+              {confirm ? (
+                <div class="confirm">
+                  <p>{t(POWER_LABEL[confirm] ?? confirm)}: {t('are you sure? Unsaved work on the PC may be lost.')}</p>
+                  <div class="row-btns end">
+                    <button type="button" class="pill" onClick={() => setConfirm(null)}>{t('Cancel')}</button>
+                    <button type="button" class="pill danger" disabled={busy} onClick={async () => { buzz(); if (await act('power', { key: confirm, confirmed: true })) setConfirm(null); }}>{t('Yes')}, {t(POWER_LABEL[confirm] ?? confirm).toLowerCase()}</button>
+                  </div>
+                </div>
+              ) : (
+                <div class="row-btns">{power.map(p => <button type="button" class="pill" onClick={() => setConfirm(p)}><Icon name={p === 'sleep' ? 'moon' : 'power'} size={18} />{t(POWER_LABEL[p] ?? p)}</button>)}</div>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {!online && <p class="hint">{t('The PC is off or asleep. Turn it on at the PC itself.')}</p>}
     </>
   );
 }

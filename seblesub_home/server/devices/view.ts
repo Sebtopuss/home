@@ -1,13 +1,13 @@
 import type { Audience, Config } from '../config/schema.ts';
 import type { EntityState } from '../ha/client.ts';
-import { toView, type DeviceView, type AttrValue } from './adapters.ts';
+import { toView, type DeviceView } from './adapters.ts';
 import type { Device } from '../config/schema.ts';
 
 export interface PupState { line: string | null; mood: string | null; expression: string | null; avatar?: string | null; guestChatReady: boolean }
 export interface ViewModel {
   role: Audience;
   connected: boolean;
-  rooms: { id: string; name: string; icon: string; devices: DeviceView[] }[];
+  rooms: { id: string; name: string; icon: string; devices: DeviceView[]; climate?: { temp: number | null; humidity: number | null } }[];
   quickActions: { id: string; name: string; icon: string }[];
   welcome: { en: string; nl: string };
   pup: { enabled: boolean; guestChat: boolean } & PupState;
@@ -16,10 +16,11 @@ export interface ViewModel {
 const NO_PUP: PupState = { line: null, mood: null, expression: null, avatar: null, guestChatReady: false };
 
 export function buildView(config: Config, get: (id: string) => EntityState | undefined, role: Audience, connected: boolean, pup: PupState = NO_PUP,
-  extra: (d: Device) => Record<string, AttrValue> | undefined = () => undefined): ViewModel {
+  extra: (d: Device, v: DeviceView) => DeviceView | undefined = () => undefined,
+  climate: (roomId: string) => { temp: number | null; humidity: number | null } | undefined = () => undefined): ViewModel {
   const visible = (audience: Audience) => role === 'owner' || audience === 'guest';
   const rooms = config.rooms
-    .map(r => ({ id: r.id, name: r.name, icon: r.icon, devices: config.devices.filter(d => d.room === r.id && visible(d.audience)).map(d => { const v = toView(d, get(d.entity)); const x = v.available ? extra(d) : undefined; return x ? { ...v, attrs: x } : v; }) }))
+    .map(r => ({ id: r.id, name: r.name, icon: r.icon, devices: config.devices.filter(d => d.room === r.id && visible(d.audience)).map(d => { const v = toView(d, get(d.entity)); return extra(d, v) ?? v; }), climate: climate(r.id) }))
     .filter(r => r.devices.length > 0);
   return {
     role,

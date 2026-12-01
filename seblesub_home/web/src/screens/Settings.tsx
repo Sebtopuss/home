@@ -8,7 +8,7 @@ import { Sheet, Toggle } from '../ui.tsx';
 
 const TYPE_LABEL: Record<DeviceType, string> = {
   light: 'Light', switch: 'Switch', fan: 'Fan', climate: 'Heating', tv: 'TV', media: 'Speaker', vacuum: 'Vacuum',
-  scene: 'Scene', script: 'Script', sensor: 'Reading', binary_sensor: 'Open/closed sensor', oven: 'Oven (Home Connect)', dishwasher: 'Dishwasher (Home Connect)', printer: '3D printer', alarm: 'Wake-up alarm (pauses this motion automation)',
+  scene: 'Scene', script: 'Script', sensor: 'Reading', binary_sensor: 'Open/closed sensor', oven: 'Oven (Home Connect)', dishwasher: 'Dishwasher (Home Connect)', printer: '3D printer', pc: 'PC (HASS.Agent)', alarm: 'Wake-up alarm (pauses this motion automation)',
 };
 const typesFor = (entity: string) => DEVICE_TYPES.filter(t => DOMAINS[t].includes(entity.split('.')[0]));
 
@@ -86,7 +86,7 @@ export function Settings() {
             <div class="card set-room">
               <div class="dev-head">
                 <span class="dev-icon"><Icon name={r.icon} /></span>
-                <button type="button" class="dev-name as-btn" onClick={() => setEdit({ kind: 'room', isNew: false, room: { ...r } })}><b>{r.name}</b><small>{devices.length} devices · edit</small></button>
+                <button type="button" class="dev-name as-btn" onClick={() => setEdit({ kind: 'room', isNew: false, room: { ...r } })}><b>{r.name}</b><small>{devices.length} {devices.length === 1 ? 'device' : 'devices'} · edit</small></button>
                 <button type="button" class="icon-btn small" aria-label={`Move ${r.name} up`} disabled={i === 0} onClick={() => moveRoom(i, -1)}><Icon name="up" size={18} /></button>
                 <button type="button" class="icon-btn small" aria-label={`Move ${r.name} down`} disabled={i === draft.rooms.length - 1} onClick={() => moveRoom(i, 1)}><Icon name="down" size={18} /></button>
               </div>

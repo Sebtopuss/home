@@ -43,6 +43,7 @@ function attrsFor(d: Device, s: EntityState): Record<string, AttrValue> {
       return { current: num(a.current_temperature), target: num(a.temperature), min: l.minTemp ?? null, max: l.maxTemp ?? null, mode: s.state, modes: strList(a.hvac_modes).filter(m => m === 'heat' || m === 'off'), action: str(a.hvac_action), humidity: num(a.current_humidity) };
     }
     case 'tv':
+    case 'pc':
     case 'media': {
       const vol = num(a.volume_level);
       return {
@@ -114,6 +115,7 @@ export function planAction(d: Device, s: EntityState | undefined, action: string
       break;
     }
     case 'tv':
+    case 'pc':
     case 'media': {
       const cap = limitsOf(d).maxVolume ?? 60;
       if (action === 'volume') return call('media_player', 'volume_set', { volume_level: intIn(value, 0, cap, `Volume is capped at ${cap} %.`) / 100 });

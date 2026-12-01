@@ -11,6 +11,7 @@ export function demoConfig(): Config {
       { id: 'guest', name: 'Guest room', icon: 'bed' },
       { id: 'outside', name: 'Outside', icon: 'tree' },
       { id: 'master', name: 'Master bedroom', icon: 'moon' },
+      { id: 'study', name: 'Study', icon: 'desk' },
     ],
     devices: [
       { id: 'couch', entity: 'light.demo_couch', type: 'light', name: 'Couch spot', room: 'living', audience: 'guest' },
@@ -33,6 +34,7 @@ export function demoConfig(): Config {
       { id: 'bed-strip', entity: 'light.demo_bed_strip', type: 'light', name: 'Bed light strip', room: 'master', audience: 'owner' },
       { id: 'bed-tv', entity: 'media_player.demo_bed_tv', type: 'tv', name: 'Bedroom TV', room: 'master', audience: 'owner', limits: { maxVolume: 50 } },
       { id: 'goodnight', entity: 'script.demo_goodnight', type: 'script', name: 'Goodnight', room: 'master', audience: 'owner' },
+      { id: 'pc', entity: 'media_player.demo_camputor', type: 'pc', name: 'Gaming PC', room: 'study', audience: 'owner', limits: { maxVolume: 60 } },
       { id: 'reading', entity: 'scene.demo_reading', type: 'scene', name: 'Reading', room: 'master', audience: 'owner' },
     ],
     quickActions: [
@@ -79,8 +81,37 @@ export function demoStates(): EntityState[] {
     s('sensor.demo_outside_temp', '8.4', { unit_of_measurement: '°C' }),
     s('script.demo_goodnight', 'off'), s('script.demo_all_off', 'off'),
     s('scene.demo_reading', 'scening'), s('scene.demo_movie', 'scening'),
+    // The TV's MQTT companion (same MAC as the TV) and its wake-on-LAN button.
+    s('binary_sensor.demo_lg_c1_power', 'on'), s('sensor.demo_lg_c1_picture_mode', 'cinema'), s('sensor.demo_lg_c1_dynamic_range', 'HDR10'),
+    s('sensor.demo_lg_c1_video_signal', '3840x2160 @ 24Hz'), s('sensor.demo_lg_c1_audio_output', 'tv_speaker'), s('binary_sensor.demo_lg_c1_hdmi_allm', 'off'),
+    s('sensor.demo_lg_c1_wifi_signal', '-52', { unit_of_measurement: 'dBm' }), s('sensor.demo_lg_c1_soc_temperature', '48.2', { unit_of_measurement: '°C', device_class: 'temperature' }),
+    s('sensor.demo_lg_c1_oled_panel_hours', '4120', { unit_of_measurement: 'h' }), s('sensor.demo_lg_c1_remote_battery', '80', { unit_of_measurement: '%' }),
+    s('button.wake_on_lan_aa_bb_cc_dd_ee_01', 'unknown'),
+    // A PC with HASS.Agent.
+    { entity_id: 'media_player.demo_camputor', state: 'playing', attributes: { friendly_name: 'CAMPUTOR', volume_level: 0.32, media_title: 'Lo-fi beats', media_artist: 'Chillhop' } },
+    ...['open_firefox', 'open_steam', 'open_discord', 'volume_up', 'volume_down', 'mute', 'play_pause', 'next_track', 'previous_track', 'show_on_second_monitor'].map(x => s(`button.demo_camputor_pup_pc_${x}`, 'unknown')),
+    s('button.demo_camputor_satellite_camputor_satellite_sleep', 'unknown'), s('button.demo_camputor_satellite_camputor_satellite_shutdown', 'unknown'),
+    s('sensor.demo_camputor_pup_pc_performance', JSON.stringify({ gpu: 37, vram: 6.4, ollama: true, sampled: 1 })), s('sensor.demo_camputor_pup_discord_voice_state', 'connected'),
+    // Room climate sensors (found by HA area).
+    ...([['living', 21.2, 48], ['kitchen', 20.4, 55], ['guest', 18.9, 51], ['study', 22.6, 41], ['bedroom', 19.1, 57]] as const).flatMap(([a, t, h]) => [
+      s(`sensor.demo_${a}_climate_temperature`, String(t), { unit_of_measurement: '°C', device_class: 'temperature' }),
+      s(`sensor.demo_${a}_climate_humidity`, String(h), { unit_of_measurement: '%', device_class: 'humidity' }),
+    ]),
     s('sensor.pup_ai_app_thought', 'The Roborock and I are not on speaking terms.', { mood: 'curious', expression: 'side-eye' }),
   ];
+}
+
+/** The registry bits of the demo house: devices, MACs and areas. */
+export function demoRegistry() {
+  const entityDevices: Record<string, string> = { ...demoDevices(), 'media_player.demo_tv': 'demo-tv-device' };
+  for (const x of demoStates()) if (x.entity_id.includes('demo_lg_c1_')) entityDevices[x.entity_id] = 'demo-tv-mqtt';
+  const entityAreas: Record<string, string> = {};
+  for (const x of demoStates()) { const m = /^sensor\.demo_(\w+?)_climate_/.exec(x.entity_id); if (m) entityAreas[x.entity_id] = m[1]; }
+  return {
+    entityDevices, entityAreas,
+    deviceMacs: { 'demo-tv-device': ['AA:BB:CC:DD:EE:01'], 'demo-tv-mqtt': ['aa:bb:cc:dd:ee:01'] },
+    areas: [{ area_id: 'living', name: 'Living room' }, { area_id: 'kitchen', name: 'Kitchen' }, { area_id: 'guest', name: 'Guest room' }, { area_id: 'study', name: 'Study room' }, { area_id: 'bedroom', name: 'Bedroom' }],
+  };
 }
 
 /** Appliance entities belong to one invented device each, like Home Connect and the printer integration do it. */

@@ -57,10 +57,19 @@ function HappeningNow({ v }: { v: ViewModel }) {
   );
 }
 
+export function ClimateLine({ c }: { c: { temp: number | null; humidity: number | null } }) {
+  if (c.temp === null && c.humidity === null) return null;
+  return (
+    <span class="climate-line">
+      {c.temp !== null && <span><Icon name="thermo" size={14} />{c.temp.toFixed(1)}°</span>}
+      {c.humidity !== null && <span><Icon name="drop" size={14} />{c.humidity}%</span>}
+    </span>
+  );
+}
+
 export function Home({ v }: { v: ViewModel }) {
   const [owner, setOwner] = useState(false);
   const nextTheme = theme.value === 'auto' ? 'dark' : theme.value === 'dark' ? 'light' : 'auto';
-  const sensors = v.rooms.flatMap(r => r.devices).filter(d => d.type === 'sensor' && d.available).slice(0, 4);
   return (
     <main class="screen">
       <div class="topbar">
@@ -80,9 +89,6 @@ export function Home({ v }: { v: ViewModel }) {
       <h1 class="hi">{greeting()}.</h1>
       <p class="sub">{v.welcome[lang.value] || v.welcome.en}</p>
 
-      {sensors.length > 0 && (
-        <div class="chips">{sensors.map(d => <span class="chip">{d.name} {String(d.attrs.value ?? d.state)}{d.attrs.unit ? String(d.attrs.unit) : ''}</span>)}</div>
-      )}
 
       <HappeningNow v={v} />
 
@@ -102,7 +108,7 @@ export function Home({ v }: { v: ViewModel }) {
               return (
                 <a class={`tile${sum.lit ? ' lit' : ''}`} href={`#/room/${r.id}`}>
                   <Icon name={r.icon} size={26} />
-                  <span><b>{r.name}</b><small>{sum.text}</small></span>
+                  <span><b>{r.name}</b><small>{sum.text}</small>{r.climate && <ClimateLine c={r.climate} />}</span>
                 </a>
               );
             })}

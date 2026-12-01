@@ -42,6 +42,12 @@ pick **Oven Operation state** or **Dishwasher Operation state** (Home Connect), 
 time left, layers and temperatures, and has its light switch; pausing and stopping a print is
 owner-only and asks first.
 
+**Found automatically:** a TV's wake-on-LAN button and MQTT companion device (matched by the TV's
+network address), a PC's HASS.Agent buttons and sensors (matched by the PC's name; add the PC by
+its HASS.Agent media player and pick "PC"), and each room's temperature and humidity (from sensors
+in the Home Assistant area with the same name, such as "Study room" for "Study"). The add-on log
+lists which climate sensors it picked per room.
+
 A **wake-up alarm** is added by picking the room's motion-light automation and choosing
 "Wake-up alarm". Guests pick a time up to 24 hours ahead; the automation is paused until then,
 and at that time it is switched back on and the room's lights fade on to 40 % over five minutes.

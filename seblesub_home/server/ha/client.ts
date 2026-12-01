@@ -3,7 +3,7 @@
  * Subscribes only to the entities in the settings and keeps a cache of their state.
  */
 export interface EntityState { entity_id: string; state: string; attributes: Record<string, unknown> }
-export interface EntityInfo { entity_id: string; name: string; area: string | null; domain: string; device_id?: string | null }
+export interface EntityInfo { entity_id: string; name: string; area: string | null; domain: string; device_id?: string | null; macs?: string[]; device_class?: string | null; unit?: string | null }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
@@ -74,19 +74,23 @@ export class HaClient extends EventTarget {
       this.request({ type: 'get_states' }),
     ]) as [
       { entity_id: string; name: string | null; original_name: string | null; device_id: string | null; area_id: string | null; disabled_by: string | null; hidden_by: string | null }[],
-      { id: string; area_id: string | null; name_by_user: string | null; name: string | null }[],
+      { id: string; area_id: string | null; name_by_user: string | null; name: string | null; connections?: [string, string][] }[],
       { area_id: string; name: string }[],
       EntityState[],
     ];
     const areaName = new Map(areas.map(a => [a.area_id, a.name]));
     const deviceArea = new Map(devices.map(d => [d.id, d.area_id]));
+    const deviceMacs = new Map(devices.map(d => [d.id, (d.connections ?? []).filter(c => c[0] === 'mac').map(c => String(c[1]).toLowerCase())]));
+    const stateOf = new Map(states.map(s => [s.entity_id, s]));
+    const extra = (id: string) => { const a = stateOf.get(id)?.attributes ?? {}; return { device_class: typeof a.device_class === 'string' ? a.device_class : null, unit: typeof a.unit_of_measurement === 'string' ? a.unit_of_measurement : null }; };
     const friendly = new Map(states.map(s => [s.entity_id, typeof s.attributes.friendly_name === 'string' ? s.attributes.friendly_name : null]));
     const registered = new Set(entities.map(e => e.entity_id));
     const rows: EntityInfo[] = entities.filter(e => !e.disabled_by).map(e => {
       const areaId = e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null);
-      return { entity_id: e.entity_id, name: friendly.get(e.entity_id) ?? e.name ?? e.original_name ?? e.entity_id, area: areaId ? areaName.get(areaId) ?? null : null, domain: e.entity_id.split('.')[0], device_id: e.device_id };
+      const macs = e.device_id ? deviceMacs.get(e.device_id) ?? [] : [];
+      return { entity_id: e.entity_id, name: friendly.get(e.entity_id) ?? e.name ?? e.original_name ?? e.entity_id, area: areaId ? areaName.get(areaId) ?? null : null, domain: e.entity_id.split('.')[0], device_id: e.device_id, ...(macs.length ? { macs } : {}), ...extra(e.entity_id) };
     });
-    for (const s of states) if (!registered.has(s.entity_id)) rows.push({ entity_id: s.entity_id, name: friendly.get(s.entity_id) ?? s.entity_id, area: null, domain: s.entity_id.split('.')[0] });
+    for (const s of states) if (!registered.has(s.entity_id)) rows.push({ entity_id: s.entity_id, name: friendly.get(s.entity_id) ?? s.entity_id, area: null, domain: s.entity_id.split('.')[0], ...extra(s.entity_id) });
     return rows.sort((a, b) => a.entity_id.localeCompare(b.entity_id));
   }
 

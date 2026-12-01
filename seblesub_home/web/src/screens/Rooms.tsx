@@ -6,6 +6,7 @@ import { Icon } from '../icons.tsx';
 import { t } from '../i18n.ts';
 import { roomSummary } from '../summary.ts';
 import { DeviceCard } from '../components/DeviceCard.tsx';
+import { ClimateLine } from './Home.tsx';
 
 export function Rooms({ v }: { v: ViewModel }) {
   return (
@@ -19,6 +20,7 @@ export function Rooms({ v }: { v: ViewModel }) {
             <a class={`card row-link${sum.lit ? ' lit' : ''}`} href={`#/room/${r.id}`}>
               <span class="dev-icon"><Icon name={r.icon} /></span>
               <span class="dev-name"><b>{r.name}</b><small>{sum.text}</small></span>
+              {r.climate && <ClimateLine c={r.climate} />}
               <Icon name="chevron" size={18} />
             </a>
           );
@@ -29,8 +31,8 @@ export function Rooms({ v }: { v: ViewModel }) {
 }
 
 const GROUPS: [string, string[]][] = [
-  ['Lights', ['light', 'switch', 'fan']], ['Wake-up', ['alarm']], ['Climate', ['climate']], ['Media', ['tv', 'media']],
-  ['Kitchen & cleaning', ['oven', 'dishwasher', 'vacuum']], ['Making', ['printer']], ['Other', ['scene', 'script', 'sensor', 'binary_sensor']],
+  ['Lights & switches', ['light', 'switch', 'fan']], ['Wake-up', ['alarm']], ['Climate', ['climate']], ['Media', ['tv', 'media']],
+  ['Kitchen & cleaning', ['oven', 'dishwasher', 'vacuum']], ['Computer', ['pc']], ['Making', ['printer']], ['Other', ['scene', 'script', 'sensor', 'binary_sensor']],
 ];
 
 function LightsOff({ devices }: { devices: ViewModel['rooms'][number]['devices'] }) {
@@ -56,7 +58,7 @@ export function Room({ v, id }: { v: ViewModel; id: string }) {
     <main class="screen">
       <a class="back" href="#/rooms"><Icon name="back" size={18} />{t('Rooms')}</a>
       <div class="room-head">
-        <div><h1 class="hi">{room.name}</h1><p class="sub">{sum.text}</p></div>
+        <div><h1 class="hi">{room.name}</h1><p class="sub">{sum.text}</p>{room.climate && <ClimateLine c={room.climate} />}</div>
         <LightsOff devices={room.devices} />
       </div>
       {GROUPS.map(([label, types]) => {

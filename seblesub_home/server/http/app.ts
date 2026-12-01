@@ -12,6 +12,8 @@ import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_R
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
 import { Alarms, wakeCalls } from '../devices/alarm.ts';
+import { resolveTvLink, tvLinkAttrs, resolvePc, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
+import type { DeviceView } from '../devices/adapters.ts';
 import { buildView, type PupState } from '../devices/view.ts';
 import { checkRequest, clientIp, RateLimiter } from './guards.ts';
 import { serveStatic, SECURITY_HEADERS } from './static.ts';
@@ -63,11 +65,25 @@ export function createApp(deps: AppDeps): Server {
   // Ovens, dishwashers and printers: the sibling entities (door, program, camera…) are looked up from HA's registry.
   let ovens = new Map<string, OvenParts>();
   let appliances = new Map<string, Parts>();
+  let tvLinks = new Map<string, TvLink>();
+  let pcs = new Map<string, PcParts>();
+  let climates = new Map<string, RoomClimate>();
+  let climateLog = '';
   const refreshOvens = async () => {
-    const list = store.get().devices.filter(isAppliance);
-    if (!list.length || !ha.connected) { if (!list.length) { ovens = new Map(); appliances = new Map(); } return; }
+    const config = store.get();
+    const list = config.devices.filter(isAppliance);
+    if (!ha.connected) return;
     try {
       const rows = await ha.listEntities();
+      const nextTv = new Map<string, TvLink>(), nextPc = new Map<string, PcParts>(), nextClimate = new Map<string, RoomClimate>();
+      for (const d of config.devices) {
+        if (d.type === 'tv') { const l = resolveTvLink(d.entity, rows); if (l) nextTv.set(d.id, l); }
+        if (d.type === 'pc') nextPc.set(d.id, resolvePc(d.entity, rows));
+      }
+      for (const r of config.rooms) { const c = resolveRoomClimate(r, rows); if (c.temp || c.humidity) nextClimate.set(r.id, c); }
+      tvLinks = nextTv; pcs = nextPc; climates = nextClimate;
+      const log = config.rooms.map(r => `${r.id}: ${climates.get(r.id)?.temp ?? '–'} / ${climates.get(r.id)?.humidity ?? '–'}`).join('; ');
+      if (log !== climateLog) { climateLog = log; console.log(`Room climate sensors: ${log}`); }
       const nextOvens = new Map<string, OvenParts>();
       const next = new Map<string, Parts>();
       for (const d of list) {
@@ -103,6 +119,9 @@ export function createApp(deps: AppDeps): Server {
     ...c.devices.map(d => d.entity), ...c.quickActions.map(q => q.entity), pupEntity, avatarEntity,
     ...[...ovens.values()].flatMap(o => Object.values(o.parts) as string[]),
     ...[...appliances.values()].flatMap(o => Object.values(o.parts)),
+    ...[...tvLinks.values()].flatMap(l => Object.values(l.parts)),
+    ...[...pcs.values()].flatMap(p => [p.perf, p.discord].filter((x): x is string => !!x)),
+    ...[...climates.values()].flatMap(c => [c.temp, c.humidity].filter((x): x is string => !!x)),
   ]);
   watchAll(store.get());
 
@@ -121,7 +140,26 @@ export function createApp(deps: AppDeps): Server {
     };
   };
   const roleOf = (sid: string): Audience => (sessions.isOwner(sid) ? 'owner' : 'guest');
-  const extraFor = (d: Config['devices'][number]) => {
+  const extraFor = (d: Config['devices'][number], v: DeviceView): DeviceView | undefined => {
+    const get = (id: string) => ha.get(id);
+    if (d.type === 'tv') {
+      const l = tvLinks.get(d.id);
+      if (!l) return undefined;
+      const la = tvLinkAttrs(l, get);
+      if (v.available) return { ...v, attrs: { ...v.attrs, ...la } };
+      // The TV's own integration drops out when it is off; the companion device still knows.
+      if (l.wake || la.linkedPower) return { ...v, available: true, state: la.linkedPower === 'on' ? 'on' : 'off', attrs: la };
+      return undefined;
+    }
+    if (d.type === 'pc') {
+      const p = pcs.get(d.id);
+      if (!p) return undefined;
+      return v.available ? { ...v, attrs: { ...v.attrs, ...pcAttrs(p, get) } } : { ...v, available: true, state: 'off', attrs: pcAttrs(p, get) };
+    }
+    const attrs = v.available ? extraAttrs(d) : undefined;
+    return attrs ? { ...v, attrs } : undefined;
+  };
+  const extraAttrs = (d: Config['devices'][number]) => {
     const get = (id: string) => ha.get(id);
     if (d.type === 'alarm') return alarms.view(d.id, roomLights(d).length);
     if (d.type === 'oven') { const o = ovens.get(d.id); return o ? ovenView(d, o, get) : undefined; }
@@ -131,7 +169,7 @@ export function createApp(deps: AppDeps): Server {
     if (d.type === 'printer') return printerView(p, get);
     return undefined;
   };
-  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor);
+  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor, roomId => (climates.has(roomId) ? climateView(climates.get(roomId), id => ha.get(id)) : undefined));
 
   let pushTimer: NodeJS.Timeout | null = null;
   const pushAll = () => {
@@ -149,6 +187,8 @@ export function createApp(deps: AppDeps): Server {
   const schedulePush = () => { if (!pushTimer) pushTimer = setTimeout(pushAll, 100); };
   ha.addEventListener('state', schedulePush);
   ha.addEventListener('connection', () => { schedulePush(); void refreshOvens(); });
+  const linkTimer = setInterval(() => void refreshOvens(), 10 * 60_000);
+  linkTimer.unref();
   store.onChange(c => { watchAll(c); schedulePush(); void refreshOvens(); alarms.prune(new Set(c.devices.filter(d => d.type === 'alarm').map(d => d.id))); });
   void refreshOvens();
   const keepAlive = setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); pushAll(); void pup.probe(); }, 25_000);
@@ -338,6 +378,22 @@ export function createApp(deps: AppDeps): Server {
           schedulePush();
           return json(res, 200, { ok: true });
         }
+        if (device?.type === 'tv' && body.action === 'power') {
+          const l = tvLinks.get(device.id);
+          const reachable = ha.get(device.entity) && ha.get(device.entity)!.state !== 'unavailable';
+          if (body.value === true && l?.wake && (!reachable || ['off', 'standby'].includes(ha.get(device.entity)!.state))) {
+            await ha.callService('button', 'press', { entity_id: l.wake });
+            return json(res, 200, { ok: true });
+          }
+          if (body.value === false && !reachable) return json(res, 200, { ok: true });
+        }
+        if (device?.type === 'pc' && ['media', 'open', 'power'].includes(body.action)) {
+          const p = pcs.get(device.id);
+          if (!p) { void refreshOvens(); throw new HttpError(409, 'PC details are still loading. Try again in a moment.'); }
+          const call = planPc(p, body.action, body.value, role === 'owner');
+          await ha.callService(call.domain, call.service, call.data);
+          return json(res, 200, { ok: true });
+        }
         if (device?.type === 'dishwasher') throw new HttpError(400, 'The dishwasher is started on the machine itself.');
         if (device?.type === 'printer') {
           const p = appliances.get(device.id);
@@ -397,6 +453,6 @@ export function createApp(deps: AppDeps): Server {
   });
   server.requestTimeout = 60_000;
   server.headersTimeout = 10_000;
-  server.on('close', () => { clearInterval(keepAlive); clearInterval(alarmTimer); if (pushTimer) clearTimeout(pushTimer); for (const c of clients) c.res.end(); });
+  server.on('close', () => { clearInterval(keepAlive); clearInterval(alarmTimer); clearInterval(linkTimer); if (pushTimer) clearTimeout(pushTimer); for (const c of clients) c.res.end(); });
   return server;
 }

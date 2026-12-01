@@ -12,7 +12,7 @@ import { HaClient } from '../server/ha/client.ts';
 import { startFakeHa, type FakeHa } from '../server/ha/fake.ts';
 import { PupClient, PupThreads } from '../server/pup/client.ts';
 import { loadOptions } from '../server/options.ts';
-import { demoConfig, demoStates, demoDevices, DEMO_AVATAR } from '../server/demo.ts';
+import { demoConfig, demoStates, demoRegistry, DEMO_AVATAR } from '../server/demo.ts';
 
 let server: Server, ha: FakeHa, client: HaClient, host = '';
 before(async () => {
@@ -21,7 +21,7 @@ before(async () => {
   mkdirSync(join(dir, 'www', 'pup-ai', 'demo'), { recursive: true });
   writeFileSync(join(dir, 'www', 'pup-ai', 'demo', 'idle.svg'), DEMO_AVATAR);
   writeFileSync(join(dir, 'secret.png'), 'nope');
-  ha = await startFakeHa(demoStates(), { entityDevices: demoDevices() });
+  ha = await startFakeHa(demoStates(), demoRegistry());
   client = new HaClient(ha.url, 'test-token', { minDelayMs: 50 });
   const options = loadOptions({ allowed_networks: ['192.168.1.0/24'], allowed_hosts: ['placeholder:1'], owner_password: 'correct horse' });
   server = createApp({

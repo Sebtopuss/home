@@ -74,7 +74,7 @@ function applyService(states: Map<string, EntityState>, domain: string, service:
   return changed;
 }
 
-export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; token?: string } = {}): Promise<FakeHa> {
+export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; deviceMacs?: Record<string, string[]>; token?: string } = {}): Promise<FakeHa> {
   const states = new Map(initial.map(s => [s.entity_id, structuredClone(s)]));
   const sockets = new Set<Duplex>();
   const subs = new Map<Duplex, { id: number; ids: Set<string> }[]>();
@@ -146,7 +146,7 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
             break;
           case 'get_states': ok([...states.values()]); break;
           case 'config/area_registry/list': ok(opts.areas ?? []); break;
-          case 'config/device_registry/list': ok([]); break;
+          case 'config/device_registry/list': ok(Object.entries(opts.deviceMacs ?? {}).map(([id, macs]) => ({ id, area_id: null, name: id, name_by_user: null, connections: macs.map(m => ['mac', m]) }))); break;
           case 'config/entity_registry/list':
             ok([...states.keys()].map(entity_id => ({ entity_id, name: null, original_name: null, device_id: opts.entityDevices?.[entity_id] ?? null, area_id: opts.entityAreas?.[entity_id] ?? null, disabled_by: null, hidden_by: null })));
             break;
