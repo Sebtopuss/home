@@ -59,6 +59,18 @@ export class HaClient extends EventTarget {
     }
   }
 
+  /** A service call that returns data (todo.get_items, music_assistant.search …). */
+  async callServiceResponse(domain: string, service: string, data: Record<string, unknown>, timeoutMs = 10_000): Promise<unknown> {
+    const { entity_id, ...serviceData } = data;
+    try {
+      const r = await this.request({ type: 'call_service', domain, service, service_data: serviceData, return_response: true, ...(entity_id ? { target: { entity_id } } : {}) }, timeoutMs) as { response?: unknown } | null;
+      return r?.response ?? null;
+    } catch (error) {
+      if ((error as Error).message.includes('offline')) throw error;
+      throw new Error('Home Assistant did not respond or refused the request.');
+    }
+  }
+
   /** GET a Home Assistant path (only /api/… image proxies are used) with the server-side token. */
   async fetchPath(path: string, signal?: AbortSignal): Promise<Response> {
     if (!path.startsWith('/api/')) throw new Error('Only Home Assistant API paths can be fetched.');

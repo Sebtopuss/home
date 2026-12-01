@@ -46,6 +46,11 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .quick { flex: none; display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px 8px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-weight: 700; min-height: 52px; cursor: pointer; box-shadow: var(--shadow); }
 .quick-icon { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
 .quick[aria-busy=true] { opacity: .6; }
+.quick-text { display: grid; text-align: left; line-height: 1.15; }
+.quick-text small { font-weight: 600; font-size: 12px; color: var(--muted); }
+.quick.on { background: var(--lit); color: var(--lit-text); border-color: transparent; }
+.quick.on .quick-icon { background: rgb(255 255 255 / .35); color: inherit; }
+.quick.on .quick-text small { color: inherit; opacity: .8; }
 
 /* room tiles */
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
@@ -357,3 +362,34 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .face:active { transform: scale(.94); }
 .face.y { grid-area: 1 / 2; background: #d9a400; } .face.x { grid-area: 2 / 1; background: #2f6fd6; }
 .face.b { grid-area: 2 / 3; background: #d6453d; } .face.a { grid-area: 3 / 2; background: #2f9e44; }
+
+/* Oven quick starts and cookbook */
+.recipe-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin: 10px 0; }
+.recipe { display: grid; gap: 3px; text-align: left; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); color: var(--text); cursor: pointer; }
+.recipe b { font-size: 15px; } .recipe span { font-size: 12.5px; color: var(--muted); }
+.recipe.mine { border-color: var(--accent); }
+.recipe:disabled { opacity: .5; cursor: not-allowed; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 14px; }
+.toggle-row span { display: grid; font-weight: 700; } .toggle-row small { font-weight: 500; color: var(--muted); font-size: 12.5px; }
+.pill.tall { min-height: 56px; font-size: 16px; margin: 10px 0; }
+
+/* Doorbell, notices and the shopping list on Home */
+.doorbell { padding: 0; overflow: hidden; margin: 4px 0 14px; border-color: var(--accent); }
+.doorbell img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+.doorbell-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; }
+.doorbell-row > span:nth-child(2) { flex: 1; display: grid; } .doorbell-row small { color: var(--muted); }
+.doorbell-icon { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
+.notices { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 16px; }
+.notice-chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 700; background: var(--accent-soft); color: var(--accent-text); }
+.notice-chip.fridge { background: color-mix(in srgb, var(--danger) 16%, transparent); color: var(--danger); }
+.shopping-card { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--text); cursor: pointer; margin: 0 0 18px; }
+.shopping-card > span:nth-child(2) { flex: 1; display: grid; } .shopping-card small { color: var(--muted); }
+.add-row { display: flex; gap: 8px; margin-bottom: 12px; }
+.add-row input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.checklist li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; border-bottom: 1px solid var(--line); }
+.checklist li.done { color: var(--muted); text-decoration: line-through; }
+.checklist-h { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); border-bottom: 0 !important; margin-top: 10px; }
+.check { width: 40px; height: 40px; display: grid; place-items: center; border: 0; background: none; cursor: pointer; padding: 0; }
+.check .box { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: grid; place-items: center; color: var(--on-accent); }
+.check.on .box { background: var(--accent); border-color: var(--accent); }

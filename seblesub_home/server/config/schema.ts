@@ -36,7 +36,7 @@ export const DOMAINS: Record<DeviceType, string[]> = {
   console: ['media_player'],
 };
 export const DEVICE_TYPES = Object.keys(DOMAINS) as DeviceType[];
-const QUICK_DOMAINS = ['scene', 'script'];
+const QUICK_DOMAINS = ['scene', 'script', 'input_boolean'];
 const ID = /^[a-z0-9-]{1,40}$/;
 const ENTITY = /^([a-z_]+)\.[a-z0-9_]{1,200}$/;
 
@@ -119,7 +119,7 @@ export function validateConfig(raw: unknown): Config {
 
   const quickActions = (Array.isArray(c.quickActions) ? c.quickActions : fail('quickActions must be a list')).map((q, i): QuickAction => {
     const o = obj(q, `Quick action ${i + 1}`); onlyKeys(o, ['id', 'entity', 'name', 'icon', 'audience'], `Quick action ${i + 1}`);
-    if (!QUICK_DOMAINS.includes(domainOf(o.entity, 'Quick action'))) fail('Quick actions can only run scenes or scripts');
+    if (!QUICK_DOMAINS.includes(domainOf(o.entity, 'Quick action'))) fail('Quick actions can only run scenes or scripts, or flip a helper switch');
     return { id: unique(id(o.id, 'Quick action'), 'Quick action'), entity: o.entity as string, name: name(o.name, 'Quick action'), icon: text(o.icon ?? 'star', 'Quick action icon', 30), audience: audience(o.audience, 'Quick action') };
   });
 

@@ -12,6 +12,7 @@ import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_R
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
 import { Alarms, wakeCalls } from '../devices/alarm.ts';
+import { resolveExtras, extrasEntities, homeExtras, ringActive, parseItems, type Extras } from '../devices/extras.ts';
 import { resolveTvLink, tvLinkAttrs, resolvePc, resolveConsole, consoleAttrs, planConsole, type ConsoleParts, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
 import type { DeviceView } from '../devices/adapters.ts';
 import { buildView, type PupState } from '../devices/view.ts';
@@ -55,6 +56,7 @@ export function createApp(deps: AppDeps): Server {
   const pupEntity = deps.pupEntity ?? 'sensor.pup_ai_app_thought';
   const apiLimiter = new RateLimiter(180, 60_000);
   const pupLimiter = new RateLimiter(20, 10 * 60_000);
+  const listLimiter = new RateLimiter(30, 10 * 60_000);
   const clients = new Set<{ res: ServerResponse; sid: string; last: string }>();
   let entityCache: { at: number; rows: EntityInfo[] } | null = null;
 
@@ -70,6 +72,7 @@ export function createApp(deps: AppDeps): Server {
   let consoles = new Map<string, ConsoleParts>();
   let climates = new Map<string, RoomClimate>();
   let climateLog = '';
+  let extras: Extras | null = null;
   const refreshOvens = async () => {
     const config = store.get();
     const list = config.devices.filter(isAppliance);
@@ -83,7 +86,7 @@ export function createApp(deps: AppDeps): Server {
         if (d.type === 'console') nextConsole.set(d.id, resolveConsole(d.entity, rows));
       }
       for (const r of config.rooms) { const c = resolveRoomClimate(r, rows); if (c.temp || c.humidity) nextClimate.set(r.id, c); }
-      tvLinks = nextTv; pcs = nextPc; consoles = nextConsole; climates = nextClimate;
+      tvLinks = nextTv; pcs = nextPc; consoles = nextConsole; extras = resolveExtras(rows); climates = nextClimate;
       const log = config.rooms.map(r => `${r.id}: ${climates.get(r.id)?.temp ?? '–'} / ${climates.get(r.id)?.humidity ?? '–'}`).join('; ');
       if (log !== climateLog) { climateLog = log; console.log(`Room climate sensors: ${log}`); }
       const nextOvens = new Map<string, OvenParts>();
@@ -114,17 +117,18 @@ export function createApp(deps: AppDeps): Server {
       } catch { /* HA hiccup: try again on the next tick */ }
     }
   };
-  const alarmTimer = setInterval(() => void fireAlarms(), 15_000);
+  const alarmTimer = setInterval(() => { void fireAlarms(); if (extras?.doorbell) schedulePush(); }, 15_000);
   alarmTimer.unref();
 
   const watchAll = (c: Config) => ha.watch([
     ...c.devices.map(d => d.entity), ...c.quickActions.map(q => q.entity), pupEntity, avatarEntity,
-    ...[...ovens.values()].flatMap(o => Object.values(o.parts) as string[]),
+    ...[...ovens.values()].flatMap(o => [...Object.values(o.parts) as string[], ...(o.dash ? [...Object.values(o.dash).filter((x): x is string => typeof x === 'string'), ...o.dash.recipes] : [])]),
     ...[...appliances.values()].flatMap(o => Object.values(o.parts)),
     ...[...tvLinks.values()].flatMap(l => Object.values(l.parts)),
     ...[...pcs.values()].flatMap(p => [p.perf, p.discord].filter((x): x is string => !!x)),
     ...[...consoles.values()].flatMap(p => [p.remote, p.free, p.total, ...Object.values(p.account)].filter((x): x is string => !!x)),
     ...[...climates.values()].flatMap(c => [c.temp, c.humidity].filter((x): x is string => !!x)),
+    ...extrasEntities(extras),
   ]);
   watchAll(store.get());
 
@@ -191,7 +195,7 @@ export function createApp(deps: AppDeps): Server {
     }
     return c.temp === null && c.humidity === null ? undefined : c;
   };
-  const viewFor = (role: Audience) => buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor, roomClimate);
+  const viewFor = (role: Audience) => ({ ...buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor, roomClimate), home: homeExtras(extras, id => ha.get(id)) });
 
   let pushTimer: NodeJS.Timeout | null = null;
   const pushAll = () => {
@@ -278,9 +282,17 @@ export function createApp(deps: AppDeps): Server {
 
   /** A still from a printer's camera, fetched by the server so HA's token never reaches the phone. */
   async function serveCamera(res: ServerResponse, deviceId: string, role: Audience) {
-    const d = store.get().devices.find(x => x.id === deviceId);
-    const cam = d?.type === 'printer' ? appliances.get(d.id)?.parts.camera : undefined;
-    if (!d || !cam || (d.audience === 'owner' && role !== 'owner')) throw new HttpError(404, 'No camera.');
+    let cam: string | undefined;
+    if (deviceId === 'doorbell') {
+      // Everyone in the house may see who is at the door right after a ring; otherwise only the owner.
+      if (role === 'owner' || ringActive(extras, id => ha.get(id))) cam = extras?.doorbell?.camera ?? undefined;
+    } else if (deviceId.startsWith('camera.')) {
+      if (role === 'owner' && ha.get(deviceId)) cam = deviceId;
+    } else {
+      const d = store.get().devices.find(x => x.id === deviceId);
+      if (d?.type === 'printer' && !(d.audience === 'owner' && role !== 'owner')) cam = appliances.get(d.id)?.parts.camera;
+    }
+    if (!cam) throw new HttpError(404, 'No camera.');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 8000);
     try {
@@ -320,6 +332,12 @@ export function createApp(deps: AppDeps): Server {
     if (method === 'GET' && path === '/api/pup/avatar') return serveAvatar(res);
     if (method === 'GET' && path.startsWith('/api/art/')) return serveArt(res, decodeURIComponent(path.slice(9)), roleOf(sid));
     if (method === 'GET' && path.startsWith('/api/camera/')) return serveCamera(res, decodeURIComponent(path.slice(12)), roleOf(sid));
+    if (method === 'GET' && path === '/api/list') {
+      const entity = extras?.shopping;
+      if (!entity) throw new HttpError(404, 'No shopping list.');
+      const items = parseItems(await ha.callServiceResponse('todo', 'get_items', { entity_id: entity, status: ['needs_action', 'completed'] }), entity);
+      return json(res, 200, { items: [...items.filter(i => !i.done), ...items.filter(i => i.done).slice(-10)] });
+    }
     if (method === 'GET' && path === '/api/view') {
       if (!sessions.isOwner(sid)) throw new HttpError(403, 'Unlock owner mode first.');
       return json(res, 200, viewFor(url.searchParams.get('as') === 'guest' ? 'guest' : 'owner'));
@@ -434,8 +452,23 @@ export function createApp(deps: AppDeps): Server {
         }
         const plan = device
           ? planAction(device, ha.get(device.entity), body.action, body.value)
-          : planAction({ id: quick!.id, entity: quick!.entity, type: quick!.entity.startsWith('scene.') ? 'scene' : 'script', name: quick!.name, room: '', audience: quick!.audience }, ha.get(quick!.entity) ?? ({ entity_id: quick!.entity, state: 'off', attributes: {} } as EntityState), body.action, body.value);
+          : planAction({ id: quick!.id, entity: quick!.entity, type: quick!.entity.startsWith('scene.') ? 'scene' : quick!.entity.startsWith('input_boolean.') ? 'switch' : 'script', name: quick!.name, room: '', audience: quick!.audience }, ha.get(quick!.entity) ?? ({ entity_id: quick!.entity, state: 'off', attributes: {} } as EntityState), body.action, body.value);
         await ha.callService(plan.domain, plan.service, plan.data);
+        return json(res, 200, { ok: true });
+      }
+      case '/api/list': {
+        only(body, ['action', 'text', 'uid']);
+        const entity = extras?.shopping;
+        if (!entity) throw new HttpError(404, 'No shopping list.');
+        if (body.action === 'add') {
+          const text = typeof body.text === 'string' ? body.text.replace(/\s+/g, ' ').trim() : '';
+          if (!text || text.length > 80) throw new HttpError(400, 'Items can be up to 80 characters.');
+          if (roleOf(sid) === 'guest' && !listLimiter.hit(sessions.key(sid))) throw new HttpError(429, 'That’s a lot of shopping. Try again in a few minutes.');
+          await ha.callService('todo', 'add_item', { entity_id: entity, item: text });
+        } else if (body.action === 'done' || body.action === 'undo') {
+          if (typeof body.uid !== 'string' || !body.uid || body.uid.length > 100) throw new HttpError(400, 'That item does not exist.');
+          await ha.callService('todo', 'update_item', { entity_id: entity, item: body.uid, status: body.action === 'done' ? 'completed' : 'needs_action' });
+        } else throw new HttpError(400, 'That control is not allowed.');
         return json(res, 200, { ok: true });
       }
       case '/api/pup/chat': {

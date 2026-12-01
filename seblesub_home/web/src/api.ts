@@ -56,6 +56,8 @@ export function createApi(fetcher: Fetcher = (u, i) => fetch(u, i)) {
     backups: () => call<{ backups: Backup[] }>('GET', '/api/settings/backups'),
     restore: (version: number) => call<{ config: Config }>('POST', '/api/settings/restore', { version }),
     viewAsGuest: () => call<ViewModel>('GET', '/api/view?as=guest'),
+    list: () => call<{ items: { uid: string; summary: string; done: boolean }[] }>('GET', '/api/list'),
+    listAction: (body: Record<string, string>) => call<{ ok: true }>('POST', '/api/list', body),
   };
 }
 

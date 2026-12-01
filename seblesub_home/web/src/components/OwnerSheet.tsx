@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Sheet } from '../ui.tsx';
 import { api } from '../api.ts';
-import { errorText } from '../store.ts';
+import { errorText, say } from '../store.ts';
 import { t } from '../i18n.ts';
 
 export function OwnerSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -13,7 +13,7 @@ export function OwnerSheet({ open, onClose }: { open: boolean; onClose: () => vo
     <Sheet open={open} title={t('Owner mode')} onClose={close}>
       <form class="form" onSubmit={async e => {
         e.preventDefault(); setBusy(true); setErr('');
-        try { await api.unlock(pw); close(); location.hash = '#/settings'; }
+        try { await api.unlock(pw); close(); say(t('Owner mode unlocked')); }
         catch (x) { setErr(errorText(x)); }
         finally { setBusy(false); }
       }}>

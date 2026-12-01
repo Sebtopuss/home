@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.8
+
+- Oven: works exactly like the "new dash AI" dashboard when its scripts exist. That means quick
+  starts (pizza, fries, oven snacks, cake, roast, reheat), your cookbook recipes, your own settings
+  with all modes, preheat first, a "food is in" button when it's hot, +5/+10 min, pause/resume and stop.
+- Routines row on Home: Movie time, Heating boost, and Sleep mode and Security mode as on/off
+  toggles (owner only). Helper switches (input_boolean) can now be routines.
+- Doorbell: when someone rings, Home shows a live snapshot from the door camera for 3 minutes.
+- Home chips: bins out tonight (Afvalwijzer), fridge door open, rain within the hour.
+- Shopping list: your HA shopping list on Home; anyone can add and tick off items.
+- Logging in as owner keeps you on the page you were on.
+
 ## 1.0.0-beta.7
 
 - Xbox (new "Game console" type): power, what's playing, play/pause, and a controller with d-pad,

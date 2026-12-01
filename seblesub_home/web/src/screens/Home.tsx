@@ -5,6 +5,7 @@ import { t, lang, setLang } from '../i18n.ts';
 import { theme, applyTheme, say, errorText } from '../store.ts';
 import { roomSummary, greeting } from '../summary.ts';
 import { PupAvatar } from '../components/PupAvatar.tsx';
+import { DoorbellBanner, Notices, ShoppingCard } from '../components/HomeExtras.tsx';
 import { Art, nowPlaying } from '../components/Media.tsx';
 import { ovenStatus, dishwasherStatus, printerStatus, alarmStatus } from '../components/Details.tsx';
 import { isOn, cap } from '../components/DeviceCard.tsx';
@@ -14,15 +15,19 @@ import { TYPE_ICON } from '../icons.tsx';
 import { OwnerSheet } from '../components/OwnerSheet.tsx';
 import { api } from '../api.ts';
 
-function QuickAction({ id, name, icon }: { id: string; name: string; icon: string }) {
+function QuickAction({ id, name, icon, on }: { id: string; name: string; icon: string; on?: boolean }) {
   const [state, setState] = useState<'idle' | 'busy' | 'done'>('idle');
+  const isMode = typeof on === 'boolean';
   return (
-    <button type="button" class="quick" aria-busy={state === 'busy'} disabled={state === 'busy'} onClick={async () => {
+    <button type="button" class={`quick${on ? ' on' : ''}`} aria-busy={state === 'busy'} aria-pressed={isMode ? on : undefined} disabled={state === 'busy'} onClick={async () => {
       setState('busy');
-      try { await api.action(id, 'activate'); setState('done'); setTimeout(() => setState('idle'), 2000); }
-      catch (e) { setState('idle'); say(errorText(e)); }
+      try {
+        if (isMode) { await api.action(id, 'toggle', !on); setState('idle'); }
+        else { await api.action(id, 'activate'); setState('done'); setTimeout(() => setState('idle'), 2000); }
+      } catch (e) { setState('idle'); say(errorText(e)); }
     }}>
-      <span class="quick-icon"><Icon name={state === 'done' ? 'check' : icon} /></span>{name}
+      <span class="quick-icon"><Icon name={state === 'done' ? 'check' : icon} /></span>
+      <span class="quick-text">{name}{isMode && <small>{on ? t('On') : t('Off')}</small>}</span>
     </button>
   );
 }
@@ -89,6 +94,9 @@ export function Home({ v }: { v: ViewModel }) {
       <h1 class="hi">{greeting()}.</h1>
       <p class="sub">{v.welcome[lang.value] || v.welcome.en}</p>
 
+      {v.home && <DoorbellBanner home={v.home} />}
+      {v.home && <Notices home={v.home} />}
+
       {v.pup.enabled && (
         <a class="pupbar" href="#/pup" aria-label={t('Chat with Pup')}>
           <PupAvatar avatar={v.pup.avatar} size={40} />
@@ -102,10 +110,12 @@ export function Home({ v }: { v: ViewModel }) {
 
       {v.quickActions.length > 0 && (
         <section aria-labelledby="qa-h">
-          <h2 id="qa-h" class="section-h">{t('Shortcuts')}</h2>
+          <h2 id="qa-h" class="section-h">{t('Routines')}</h2>
           <div class="quicks">{v.quickActions.map(q => <QuickAction {...q} />)}</div>
         </section>
       )}
+
+      {v.home && <ShoppingCard home={v.home} />}
 
       <section aria-labelledby="rooms-h">
         <h2 id="rooms-h" class="section-h">{t('Rooms')}</h2>

@@ -4,13 +4,15 @@ import { toView, type DeviceView } from './adapters.ts';
 import type { Device } from '../config/schema.ts';
 
 export interface PupState { line: string | null; mood: string | null; expression: string | null; avatar?: string | null; guestChatReady: boolean }
+import type { HomeExtras } from './extras.ts';
 export interface ViewModel {
   role: Audience;
   connected: boolean;
   rooms: { id: string; name: string; icon: string; devices: DeviceView[]; climate?: { temp: number | null; humidity: number | null } }[];
-  quickActions: { id: string; name: string; icon: string }[];
+  quickActions: { id: string; name: string; icon: string; on?: boolean }[];
   welcome: { en: string; nl: string };
   pup: { enabled: boolean; guestChat: boolean } & PupState;
+  home?: HomeExtras;
 }
 
 const NO_PUP: PupState = { line: null, mood: null, expression: null, avatar: null, guestChatReady: false };
@@ -26,7 +28,7 @@ export function buildView(config: Config, get: (id: string) => EntityState | und
     role,
     connected,
     rooms,
-    quickActions: config.quickActions.filter(q => visible(q.audience)).map(q => ({ id: q.id, name: q.name, icon: q.icon })),
+    quickActions: config.quickActions.filter(q => visible(q.audience)).map(q => ({ id: q.id, name: q.name, icon: q.icon, ...(q.entity.startsWith('input_boolean.') ? { on: get(q.entity)?.state === 'on' } : {}) })),
     welcome: config.welcome,
     pup: { ...config.pup, ...pup },
   };

@@ -86,20 +86,24 @@ test('artwork is proxied for visible players only', async () => {
   assert.equal((await call('GET', '/api/art/kitchen-speaker')).status, 403, 'needs a session');
 });
 
-test('oven start goes to Home Connect with the oven device id', async () => {
+test('oven runs through the dashboard scripts: own settings, quick starts and cookbook', async () => {
   const s = await guest();
   let r = { status: 0, type: '', text: '' };
   await until(async () => {
-    r = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { program: 'pizza_setting', temperature: 200, minutes: 15, confirmed: true } } });
+    r = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { mode: 'Normal heat', temperature: 200, minutes: 15, preheat: true, confirmed: true } } });
     return r.status !== 409 || !/loading/.test(r.text);
   });
   assert.equal(r.status, 200, r.text);
-  const last = ha.calls.at(-1)!;
-  assert.equal(last.domain, 'home_connect');
-  assert.equal(last.data.device_id, 'demo-oven-device');
-  assert.equal(last.data.b_s_h_common_option_duration, 900);
-  const bad = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { program: 'pizza_setting', temperature: 300, minutes: 15, confirmed: true } } });
-  assert.equal(bad.status, 400);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'script', service: 'turn_on', data: { entity_id: 'script.demo_oven_start', variables: { mode: 'Normal heat', minutes: 15, preheat: true, temperature: 200 } } });
+  const preset = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'preset', value: { id: 'reheat', confirmed: true } } });
+  assert.equal(preset.status, 200, preset.text);
+  assert.deepEqual(ha.calls.at(-1)!.data.variables, { mode: 'Microwave 600 W', minutes: 2, preheat: false });
+  const recipe = await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'recipe', value: { slot: 1, confirmed: true } } });
+  assert.equal(recipe.status, 200, recipe.text);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'script', service: 'turn_on', data: { entity_id: 'script.demo_oven_cookbook_cook', variables: { slot: 1 } } });
+  assert.equal((await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'recipe', value: { slot: 2, confirmed: true } } })).status, 400, 'empty slot');
+  assert.equal((await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'start', value: { mode: 'Normal heat', temperature: 300, minutes: 15, preheat: true, confirmed: true } } })).status, 400, 'owner limit');
+  assert.equal((await call('POST', '/api/action', { ...s, body: { device: 'oven', action: 'food_in' } })).status, 409, 'not waiting for food');
 });
 
 test('dishwasher and printer show their sibling sensors; printer camera is proxied', async () => {
@@ -144,4 +148,23 @@ test('Xbox controller buttons go to its remote; unknown buttons are refused', as
   const off = await call('POST', '/api/action', { ...s, body: { device: 'xbox', action: 'power', value: false } });
   assert.equal(off.status, 200, off.text);
   assert.deepEqual(ha.calls.at(-1), { domain: 'media_player', service: 'turn_off', data: { entity_id: 'media_player.demo_xbox' } });
+});
+
+test('shopping list: guests can read, add and tick off items', async () => {
+  const s = await guest();
+  let r = { status: 0, type: '', text: '' };
+  await until(async () => { r = await call('GET', '/api/list', s); return r.status === 200; });
+  assert.deepEqual(JSON.parse(r.text).items.map((i: { summary: string }) => i.summary), ['Milk', 'Eggs', 'Coffee beans', 'Bread']);
+  assert.equal((await call('POST', '/api/list', { ...s, body: { action: 'add', text: '  Cheese ' } })).status, 200);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'todo', service: 'add_item', data: { entity_id: 'todo.shopping_list', item: 'Cheese' } });
+  assert.equal((await call('POST', '/api/list', { ...s, body: { action: 'done', uid: 'milk' } })).status, 200);
+  const items = JSON.parse((await call('GET', '/api/list', s)).text).items as { summary: string; done: boolean }[];
+  assert.equal(items.find(i => i.summary === 'Milk')!.done, true);
+  assert.equal((await call('POST', '/api/list', { ...s, body: { action: 'delete', uid: 'milk' } })).status, 400);
+});
+
+test('doorbell snapshot is open to guests right after a ring; other cameras are owner-only', async () => {
+  const s = await guest();
+  await until(async () => (await call('GET', '/api/camera/doorbell', s)).status === 200);
+  assert.equal((await call('GET', '/api/camera/camera.demo_front_door_doorbell', s)).status, 404);
 });

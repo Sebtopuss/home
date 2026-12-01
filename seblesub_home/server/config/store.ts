@@ -74,14 +74,15 @@ export class ConfigStore {
     const seen = new Set(state.seen ?? []);
     const ids = new Set(cur.devices.map(d => d.id)), entities = new Set(cur.devices.map(d => d.entity));
     const added = incoming.devices.filter(d => !seen.has(d.id) && !ids.has(d.id) && !entities.has(d.entity));
+    const qIds = new Set([...ids, ...cur.quickActions.map(q => q.id)]), qEntities = new Set(cur.quickActions.map(q => q.entity));
+    const addedQuick = incoming.quickActions.filter(q => !seen.has(q.id) && !qIds.has(q.id) && !qEntities.has(q.entity));
     const roomIds = new Set(cur.rooms.map(r => r.id));
     const rooms = incoming.rooms.filter(r => !roomIds.has(r.id) && added.some(d => d.room === r.id));
-    if (added.length) {
-      this.save({ ...cur, rooms: [...cur.rooms, ...rooms], devices: [...cur.devices, ...added] }, cur.version);
-      this.warn(`Added ${added.length} device(s) from ${this.importPath}: ${added.map(d => d.id).join(', ')}`);
+    if (added.length || addedQuick.length) {
+      this.save({ ...cur, rooms: [...cur.rooms, ...rooms], devices: [...cur.devices, ...added], quickActions: [...cur.quickActions, ...addedQuick] }, cur.version);
+      this.warn(`Added ${added.length + addedQuick.length} item(s) from ${this.importPath}: ${[...added, ...addedQuick].map(d => d.id).join(', ')}`);
     }
-    for (const d of incoming.devices) seen.add(d.id);
-    for (const d of cur.devices) seen.add(d.id);
+    for (const d of [...incoming.devices, ...incoming.quickActions, ...cur.devices, ...cur.quickActions]) seen.add(d.id);
     writeAtomic(this.importState, JSON.stringify({ hash, seen: [...seen] }));
   }
 

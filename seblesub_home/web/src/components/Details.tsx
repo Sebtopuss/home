@@ -40,7 +40,7 @@ function Body({ d }: { d: DeviceView }) {
     case 'console': return <ConsoleDetail d={d} />;
     case 'media': return <MediaDetail d={d} />;
     case 'vacuum': return <VacuumDetail d={d} />;
-    case 'oven': return <OvenDetail d={d} />;
+    case 'oven': return d.attrs.dash === true ? <OvenDashDetail d={d} /> : <OvenDetail d={d} />;
     case 'dishwasher': return <DishwasherDetail d={d} />;
     case 'printer': return <PrinterDetail d={d} />;
     case 'alarm': return <AlarmDetail d={d} />;
@@ -431,8 +431,10 @@ function VacuumDetail({ d }: { d: DeviceView }) {
 }
 
 const OVEN_STATUS: Record<string, string> = { inactive: 'Off', ready: 'Ready', delayedstart: 'Starting later', run: 'Cooking', pause: 'Paused', actionrequired: 'Needs attention', finished: 'Done', error: 'Error', aborting: 'Stopping' };
+const PHASE: Record<string, string> = { Idle: 'Off', Preheating: 'Preheating', 'Ready for food': 'Hot, put the food in', Cooking: 'Cooking', Done: 'Food is done' };
 export function ovenStatus(d: DeviceView) {
-  const st = t(OVEN_STATUS[String(d.attrs.status)] ?? cap(String(d.attrs.status ?? d.state)));
+  const phase = s(d.attrs.phase);
+  const st = d.attrs.dash === true && phase && phase !== 'Idle' ? t(PHASE[phase] ?? phase) : t(OVEN_STATUS[String(d.attrs.status)] ?? cap(String(d.attrs.status ?? d.state)));
   const temp = n(d.attrs.temperature);
   return [st, temp !== null ? `${Math.round(temp)}°` : null].filter(Boolean).join(' · ');
 }
@@ -485,6 +487,126 @@ function OvenDetail({ d }: { d: DeviceView }) {
                 <button type="button" class="pill primary" disabled={busy} onClick={async () => { buzz(); if (await act('start', { program, temperature: temp, minutes, confirmed: true })) setConfirm(false); }}>{t('Yes, start')}</button>
               </div>
             </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+/** The oven, driven the same way as the "new dash AI" dashboard: through its HA scripts. */
+function OvenDashDetail({ d }: { d: DeviceView }) {
+  const { act, busy } = useAct(d.id);
+  const phase = s(d.attrs.phase) ?? 'Idle';
+  const status = String(d.attrs.status);
+  const running = ['run', 'pause', 'delayedstart'].includes(status);
+  const idle = !running && (phase === 'Idle' || phase === 'Done');
+  const modes = list(d.attrs.modes);
+  const min = n(d.attrs.min) ?? 50, max = n(d.attrs.max) ?? 250;
+  const [mode, setMode] = useState(s(d.attrs.mode) ?? modes[0] ?? '4D hot air');
+  const [temp, setTemp] = useState(Math.min(max, Math.max(min, Math.round((n(d.attrs.defTemp) ?? 180) / 5) * 5)));
+  const [minutes, setMinutes] = useState(n(d.attrs.defTime) ?? 15);
+  const [preheat, setPreheat] = useState(d.attrs.defPreheat === true);
+  const [allModes, setAllModes] = useState(false);
+  const [ask, setAsk] = useState<{ action: string; value: Record<string, unknown>; text: string } | null>(null);
+  const [tab, setTab] = useState<'quick' | 'own'>('quick');
+  useEffect(() => { if (running) setAsk(null); }, [running]);
+  const mw = mode.startsWith('Microwave');
+  const progress = n(d.attrs.progress);
+  const finishAt = clock(s(d.attrs.finish));
+  const temp0 = n(d.attrs.temperature), target = n(d.attrs.target);
+  const presets = list(d.attrs.presets), presetNames = list(d.attrs.presetNames), presetLines = list(d.attrs.presetLines);
+  const slots = list(d.attrs.recipeSlots), recipeNames = list(d.attrs.recipeNames), recipeLines = list(d.attrs.recipeLines);
+  const main = ['4D hot air', 'Normal heat', 'Air fry', 'Microwave 600 W'].filter(m => modes.includes(m));
+  const shown = allModes ? modes : main.includes(mode) || !mode ? main : [...main, mode];
+  const confirmAndGo = async () => { if (!ask) return; buzz(); if (await act(ask.action, { ...ask.value, confirmed: true })) setAsk(null); };
+  return (
+    <>
+      <div class="stats">
+        <div><small>{t('Status')}</small><b>{t(PHASE[phase] ?? phase)}</b></div>
+        <div><small>{t('Inside')}</small><b>{temp0 !== null ? `${Math.round(temp0)}°` : '–'}{target !== null && (phase === 'Preheating' || running) ? <span class="muted"> / {Math.round(target)}°</span> : null}</b></div>
+        {running && finishAt && phase === 'Cooking' && <div><small>{t('Ready at')}</small><b>{finishAt}</b></div>}
+      </div>
+
+      {phase === 'Preheating' && <p class="notice"><Icon name="thermo" size={16} />{t('Heating up. You’ll get a “food in” button once it’s hot.')}</p>}
+      {phase === 'Ready for food' && (
+        <button type="button" class="pill primary wide tall" disabled={busy || d.attrs.canFoodIn !== true} onClick={() => { buzz(); void act('food_in'); }}>
+          <Icon name="play" size={18} />{t('Food is in, start the timer')}
+        </button>
+      )}
+      {running && (
+        <>
+          {phase === 'Cooking' && progress !== null && <div class="progress"><div class="bar"><i style={{ width: `${progress}%` }} /></div><div class="times"><span>{progress}%</span><span>{s(d.attrs.activeProgram) ? cap(String(d.attrs.activeProgram)) : ''}</span></div></div>}
+          <div class="row-btns">
+            {d.attrs.canAddTime === true && <><button type="button" class="pill" disabled={busy} onClick={() => void act('add_time', 5)}>+5 min</button><button type="button" class="pill" disabled={busy} onClick={() => void act('add_time', 10)}>+10 min</button></>}
+            {status === 'run' && d.attrs.canPause === true && <button type="button" class="pill" disabled={busy} onClick={() => void act('pause')}><Icon name="pause" size={18} />{t('Pause')}</button>}
+            {status === 'pause' && d.attrs.canResume === true && <button type="button" class="pill" disabled={busy} onClick={() => void act('resume')}><Icon name="play" size={18} />{t('Resume')}</button>}
+          </div>
+          {ask?.action === 'stop' ? (
+            <div class="confirm"><p>{t('Stop the oven?')}</p><div class="row-btns end">
+              <button type="button" class="pill" onClick={() => setAsk(null)}>{t('Cancel')}</button>
+              <button type="button" class="pill danger" disabled={busy} onClick={async () => { buzz(); if (await act('stop')) setAsk(null); }}>{t('Yes, stop')}</button>
+            </div></div>
+          ) : <button type="button" class="pill danger wide" disabled={busy} onClick={() => setAsk({ action: 'stop', value: {}, text: '' })}><Icon name="close" size={18} />{t('Stop the oven')}</button>}
+        </>
+      )}
+
+      {idle && (
+        <>
+          {d.attrs.blocker && <p class="notice"><Icon name="lock" size={16} />{t(String(d.attrs.blocker))}</p>}
+          {ask ? (
+            <div class="confirm">
+              <p>{ask.text}</p>
+              <div class="row-btns end">
+                <button type="button" class="pill" onClick={() => setAsk(null)}>{t('Cancel')}</button>
+                <button type="button" class="pill primary" disabled={busy || !d.attrs.ready} onClick={() => void confirmAndGo()}>{t('Yes, start')}</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div class="segmented" role="tablist">
+                <button type="button" role="tab" aria-selected={tab === 'quick'} aria-pressed={tab === 'quick'} onClick={() => setTab('quick')}>{t('Quick start')}</button>
+                <button type="button" role="tab" aria-selected={tab === 'own'} aria-pressed={tab === 'own'} onClick={() => setTab('own')}>{t('Your own settings')}</button>
+              </div>
+              {tab === 'quick' ? (
+                <>
+                  <div class="recipe-grid">{presets.map((p, i) => (
+                    <button type="button" class="recipe" disabled={!d.attrs.ready} onClick={() => setAsk({ action: 'preset', value: { id: p }, text: `${t('Start')} ${t(presetNames[i])}: ${presetLines[i]}?` })}>
+                      <b>{t(presetNames[i])}</b><span>{presetLines[i]}</span>
+                    </button>
+                  ))}</div>
+                  {slots.length > 0 && (
+                    <>
+                      <h3 class="sheet-sub">{t('Cookbook')}</h3>
+                      <div class="recipe-grid">{slots.map((sl, i) => (
+                        <button type="button" class="recipe mine" disabled={!d.attrs.ready} onClick={() => setAsk({ action: 'recipe', value: { slot: Number(sl) }, text: `${t('Start')} ${recipeNames[i]}: ${recipeLines[i]}?` })}>
+                          <b>{recipeNames[i]}</b><span>{recipeLines[i]}</span>
+                        </button>
+                      ))}</div>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div class="chips">
+                    {shown.map(m => <button type="button" class="chip" aria-pressed={m === mode} onClick={() => setMode(m)}>{t(m)}</button>)}
+                    {modes.length > shown.length && !allModes && <button type="button" class="chip" onClick={() => setAllModes(true)}>{t('More modes')}…</button>}
+                  </div>
+                  {!mw && <Range label={t('Temperature')} unit="°C" value={temp} min={min} max={max} step={5} onCommit={v => setTemp(v)} />}
+                  <div class="stepper-row">
+                    <span>{t('Cook time')}</span>
+                    <IconButton icon="minus" label={t('Less time')} disabled={minutes <= (mw ? 1 : 0)} onClick={() => setMinutes(m => Math.max(mw ? 1 : 0, m - (m > 10 ? 5 : 1)))} />
+                    <b>{minutes > 0 ? `${minutes} min` : t('No timer')}</b>
+                    <IconButton icon="plus" label={t('More time')} disabled={minutes >= 240} onClick={() => setMinutes(m => Math.min(240, m + (m >= 10 ? 5 : 1)))} />
+                  </div>
+                  {!mw && <div class="toggle-row"><span>{t('Preheat first')}<small>{t('Heats up, then you press “food is in”.')}</small></span><Toggle on={preheat} label={t('Preheat first')} onFlip={setPreheat} /></div>}
+                  <button type="button" class="pill primary wide" disabled={!d.attrs.ready} onClick={() => {
+                    const mins = mw ? Math.max(1, minutes) : minutes;
+                    setAsk({ action: 'start', value: { mode, temperature: temp, minutes: mins, preheat: preheat && !mw }, text: `${t('Start')} ${t(mode)}${mw ? '' : ` ${t('at')} ${temp}°C`}${mins > 0 ? ` ${t('for')} ${mins} min` : ''}${preheat && !mw ? `, ${t('preheat first')}` : ''}?` });
+                  }}><Icon name="play" size={18} />{preheat && !mw ? t('Preheat') : t('Start')}…</button>
+                </>
+              )}
+            </>
           )}
         </>
       )}

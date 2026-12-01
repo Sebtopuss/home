@@ -74,11 +74,12 @@ function applyService(states: Map<string, EntityState>, domain: string, service:
   return changed;
 }
 
-export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; deviceMacs?: Record<string, string[]>; entityPlatforms?: Record<string, string>; token?: string } = {}): Promise<FakeHa> {
+export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; deviceMacs?: Record<string, string[]>; entityPlatforms?: Record<string, string>; todos?: Record<string, { uid: string; summary: string; status: string }[]>; responders?: Record<string, (data: Record<string, unknown>) => unknown>; token?: string } = {}): Promise<FakeHa> {
   const states = new Map(initial.map(s => [s.entity_id, structuredClone(s)]));
   const sockets = new Set<Duplex>();
   const subs = new Map<Duplex, { id: number; ids: Set<string> }[]>();
   const calls: FakeHa['calls'] = [];
+  const todos = new Map(Object.entries(opts.todos ?? {}).map(([k, v]) => [k, v.map(x => ({ ...x }))]));
   const token = opts.token ?? 'test-token';
   const fake = { failCalls: false } as { failCalls: boolean };
 
@@ -141,7 +142,19 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
           case 'call_service':
             if (fake.failCalls) { send({ id: m.id, type: 'result', success: false, error: { code: 'home_assistant_error', message: 'boom' } }); break; }
             calls.push({ domain: m.domain, service: m.service, data: { ...(m.service_data ?? {}), ...(m.target ?? {}) } });
-            ok({ context: {} });
+            {
+              const data = { ...(m.service_data ?? {}), ...(m.target ?? {}) } as Record<string, unknown>;
+              const ent = String(Array.isArray(data.entity_id) ? data.entity_id[0] : data.entity_id ?? '');
+              const list = todos.get(ent);
+              if (m.domain === 'todo' && list) {
+                if (m.service === 'add_item') list.push({ uid: `u${list.length + 1}-${Date.now()}`, summary: String(data.item), status: 'needs_action' });
+                if (m.service === 'update_item') { const it = list.find(x => x.uid === data.item || x.summary === data.item); if (it && typeof data.status === 'string') it.status = data.status; }
+                const s = states.get(ent); if (s) { s.state = String(list.filter(x => x.status === 'needs_action').length); push(s); }
+              }
+              const responder = opts.responders?.[`${m.domain}.${m.service}`];
+              const response = m.domain === 'todo' && m.service === 'get_items' && list ? { [ent]: { items: list.filter(x => !Array.isArray(data.status) || data.status.includes(x.status)) } } : responder ? responder(data) : undefined;
+              ok({ context: {}, ...(m.return_response ? { response } : {}) });
+            }
             for (const s of applyService(states, m.domain, m.service, { ...(m.service_data ?? {}), ...(m.target ?? {}) })) push(s);
             break;
           case 'get_states': ok([...states.values()]); break;

@@ -67,6 +67,13 @@ export function demoStates(): EntityState[] {
     s('switch.demo_oven_child_lock', 'off'), s('switch.demo_oven_power', 'on'), s('sensor.demo_oven_program_progress', '0'),
     s('select.demo_oven_selected_program', 'cooking_oven_program_heating_mode_hot_air', { options: ['cooking_oven_program_heating_mode_hot_air', 'cooking_oven_program_heating_mode_top_bottom_heating', 'cooking_oven_program_heating_mode_pizza_setting', 'cooking_oven_program_heating_mode_hot_air_grilling', 'cooking_oven_program_heating_mode_keep_warm'] }),
     s('number.demo_oven_setpoint_temperature', '180', { min: 30, max: 275 }), s('button.demo_oven_stop_program', 'unknown'),
+    s('button.demo_oven_pause_program', 'unknown'), s('button.demo_oven_resume_program', 'unknown'),
+    // The oven scripts and helpers of the "new dash AI" dashboard (not on the oven's device).
+    ...['start', 'stop', 'add_time', 'start_cooking_timer', 'cookbook_cook'].map(x => s(`script.demo_oven_${x}`, 'off')),
+    s('input_select.demo_oven_phase', 'Idle', { options: ['Idle', 'Preheating', 'Ready for food', 'Cooking', 'Done'] }),
+    s('input_select.demo_oven_mode', '4D hot air', { options: ['4D hot air', 'Normal heat', 'Air fry', 'Microwave 600 W', 'Microwave 360 W', 'Hot air grill', 'Eco heat', 'Bottom heat', 'Slow cook', 'Keep warm', 'Defrost'] }),
+    s('input_number.demo_oven_temperature', '200.0'), s('input_number.demo_oven_cook_time', '10.0'), s('input_boolean.demo_oven_preheat_first', 'on'),
+    s('input_text.demo_oven_recipe_1', 'Worstenbroodje|Normal heat|180|8|1'), s('input_text.demo_oven_recipe_2', ''),
     s('sensor.pup_ai_avatar', 'idle', { entity_picture: '/local/pup-ai/demo/idle.svg', mood: 'curious', thought: 'The Roborock and I are not on speaking terms.' }),
     s('sensor.demo_dishwasher_operation_state', 'run'), s('sensor.demo_dishwasher_door', 'closed'), s('sensor.demo_dishwasher_program_progress', '42', { unit_of_measurement: '%' }),
     s('sensor.demo_dishwasher_program_finish_time', new Date(Date.now() + 68 * 60_000).toISOString()), s('select.demo_dishwasher_active_program', 'dishcare_dishwasher_program_eco_50'),
@@ -98,6 +105,11 @@ export function demoStates(): EntityState[] {
     s('remote.demo_xbox', 'on'), s('sensor.demo_xbox_free_space_internal_storage', '214.6', { unit_of_measurement: 'GB' }), s('sensor.demo_xbox_total_space_internal_storage', '802.1', { unit_of_measurement: 'GB' }),
     s('binary_sensor.demo_gamer', 'on', { friendly_name: 'Sebtopus' }), s('binary_sensor.demo_gamer_in_game', 'on'), s('sensor.demo_gamer_now_playing', 'Forza Horizon 5'),
     s('sensor.demo_gamer_status', 'Online'), s('sensor.demo_gamer_gamerscore', '11098'), s('sensor.demo_gamer_in_party', '0'), s('sensor.demo_gamer_last_online', '2026-12-01T14:00:00+00:00'),
+    // House-wide extras: doorbell, bins, fridge, rain and the shopping list.
+    s('event.demo_front_door_doorbell_chime', new Date().toISOString(), { event_type: 'ring' }), s('camera.demo_front_door_doorbell', 'streaming'),
+    s('sensor.afvalwijzer_today', 'geen'), s('sensor.afvalwijzer_tomorrow', 'restafval'),
+    s('binary_sensor.demo_refrigerator_open_refrigerator_door_alarm', 'off'), s('input_select.pup_ai_rain_forecast', 'rain'),
+    s('todo.shopping_list', '3'),
     // Room climate sensors (found by HA area).
     ...([['living', 21.2, 48], ['kitchen', 20.4, 55], ['guest', 18.9, 51], ['study', 22.6, 41], ['bedroom', 19.1, 57]] as const).flatMap(([a, t, h]) => [
       s(`sensor.demo_${a}_climate_temperature`, String(t), { unit_of_measurement: '°C', device_class: 'temperature' }),
@@ -115,11 +127,16 @@ export function demoRegistry() {
     if (x.entity_id.includes('demo_lg_c1_')) entityDevices[x.entity_id] = 'demo-tv-mqtt';
     if (x.entity_id.includes('demo_xbox')) { entityDevices[x.entity_id] = 'demo-xbox'; entityPlatforms[x.entity_id] = 'xbox'; }
     if (x.entity_id.includes('demo_gamer')) { entityDevices[x.entity_id] = 'demo-xbox-account'; entityPlatforms[x.entity_id] = 'xbox'; }
+    if (x.entity_id.includes('demo_front_door_doorbell')) entityDevices[x.entity_id] = 'demo-doorbell';
   }
   const entityAreas: Record<string, string> = {};
   for (const x of demoStates()) { const m = /^sensor\.demo_(\w+?)_climate_/.exec(x.entity_id); if (m) entityAreas[x.entity_id] = m[1]; }
   return {
     entityDevices, entityAreas, entityPlatforms,
+    todos: { 'todo.shopping_list': [
+      { uid: 'milk', summary: 'Milk', status: 'needs_action' }, { uid: 'eggs', summary: 'Eggs', status: 'needs_action' },
+      { uid: 'coffee', summary: 'Coffee beans', status: 'needs_action' }, { uid: 'bread', summary: 'Bread', status: 'completed' },
+    ] },
     deviceMacs: { 'demo-tv-device': ['AA:BB:CC:DD:EE:01'], 'demo-tv-mqtt': ['aa:bb:cc:dd:ee:01'] },
     areas: [{ area_id: 'living', name: 'Living room' }, { area_id: 'kitchen', name: 'Kitchen' }, { area_id: 'guest', name: 'Guest room' }, { area_id: 'study', name: 'Study room' }, { area_id: 'bedroom', name: 'Bedroom' }],
   };
@@ -127,7 +144,7 @@ export function demoRegistry() {
 
 /** Appliance entities belong to one invented device each, like Home Connect and the printer integration do it. */
 export const demoDevices = (): Record<string, string> => Object.fromEntries(demoStates()
-  .map(x => [x.entity_id, /demo_(oven|dishwasher|printer)_/.exec(x.entity_id)?.[1]] as const)
+  .map(x => [x.entity_id, /^(script|input_\w+)\./.test(x.entity_id) ? undefined : /demo_(oven|dishwasher|printer)_/.exec(x.entity_id)?.[1]] as const)
   .filter((x): x is readonly [string, string] => !!x[1]).map(([e, k]) => [e, `demo-${k}-device`]));
 
 /** Stand-in for Pup AI's dashboard avatar (the real one is a PNG in HA's www folder). */
