@@ -12,6 +12,9 @@ export class PupUnavailable extends Error {
 
 export class PupClient {
   guestChatReady = false;
+  /** How long to wait for Pup's reply, and how often to look. */
+  replyWaitMs = 90_000;
+  pollMs = 1500;
   private base: string;
   private fetcher: typeof fetch;
   private secret: string;
@@ -26,7 +29,7 @@ export class PupClient {
         method: init.method ?? 'GET',
         headers: { 'content-type': 'application/json', ...(this.secret ? { 'x-companion-key': this.secret } : {}) },
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(init.method === 'POST' ? 90_000 : 30_000),
         redirect: 'error',
       });
     } catch {
@@ -57,14 +60,22 @@ export class PupClient {
     return { reply: data.reply.slice(0, 2000) };
   }
 
+  /** Pup's own web chat answers asynchronously: keep checking its history until our message has a reply. */
   private async ownerFallback(text: string): Promise<{ reply: string }> {
     const posted = await this.send('/api/chat', { method: 'POST', body: { text } });
     if (!posted.ok) throw new PupUnavailable();
-    const history = await this.send('/api/chat?channel=web');
-    const list = history.ok ? await history.json().catch(() => []) as { role?: string; text?: string }[] : [];
-    const last = Array.isArray(list) ? [...list].reverse().find(m => m.role !== 'user' && typeof m.text === 'string') : undefined;
-    if (!last?.text) throw new PupUnavailable('Pup heard you but is still thinking. Check back in a moment.');
-    return { reply: last.text.slice(0, 2000) };
+    const deadline = Date.now() + this.replyWaitMs;
+    for (;;) {
+      const history = await this.send('/api/chat?channel=web');
+      const list = history.ok ? await history.json().catch(() => []) as { role?: string; text?: string }[] : [];
+      if (Array.isArray(list)) {
+        const mine = list.map(m => m.role === 'user' && m.text?.trim() === text.trim()).lastIndexOf(true);
+        const reply = mine >= 0 ? list.slice(mine + 1).find(m => m.role !== 'user' && typeof m.text === 'string' && m.text.trim()) : undefined;
+        if (reply?.text) return { reply: reply.text.slice(0, 2000) };
+      }
+      if (Date.now() + this.pollMs > deadline) throw new PupUnavailable('Pup heard you but is still thinking. Check back in a moment.');
+      await new Promise(r => setTimeout(r, this.pollMs));
+    }
   }
 }
 

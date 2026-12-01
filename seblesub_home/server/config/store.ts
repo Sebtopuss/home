@@ -78,10 +78,16 @@ export class ConfigStore {
     const addedQuick = incoming.quickActions.filter(q => !seen.has(q.id) && !qIds.has(q.id) && !qEntities.has(q.entity));
     const roomIds = new Set(cur.rooms.map(r => r.id));
     const rooms = incoming.rooms.filter(r => !roomIds.has(r.id) && added.some(d => d.room === r.id));
-    if (added.length || addedQuick.length) {
-      this.save({ ...cur, rooms: [...cur.rooms, ...rooms], devices: [...cur.devices, ...added], quickActions: [...cur.quickActions, ...addedQuick] }, cur.version);
-      this.warn(`Added ${added.length + addedQuick.length} item(s) from ${this.importPath}: ${[...added, ...addedQuick].map(d => d.id).join(', ')}`);
+    // Shared heating set in the import file is applied once per room; the owner can change it afterwards.
+    const shared = new Map(incoming.rooms.filter(r => r.heatFrom && !seen.has(`heat:${r.id}`)).map(r => [r.id, r.heatFrom!]));
+    const curRooms = cur.rooms.map(r => (shared.has(r.id) && !r.heatFrom && cur.rooms.some(x => x.id === shared.get(r.id)) ? { ...r, heatFrom: shared.get(r.id) } : r));
+    const heatChanged = curRooms.filter((r, i) => r !== cur.rooms[i]).map(r => r.id);
+    if (added.length || addedQuick.length || heatChanged.length) {
+      this.save({ ...cur, rooms: [...curRooms, ...rooms], devices: [...cur.devices, ...added], quickActions: [...cur.quickActions, ...addedQuick] }, cur.version);
+      if (added.length || addedQuick.length) this.warn(`Added ${added.length + addedQuick.length} item(s) from ${this.importPath}: ${[...added, ...addedQuick].map(d => d.id).join(', ')}`);
+      if (heatChanged.length) this.warn(`Shared heating from ${this.importPath}: ${heatChanged.join(', ')}`);
     }
+    for (const r of incoming.rooms) if (r.heatFrom) seen.add(`heat:${r.id}`);
     for (const d of [...incoming.devices, ...incoming.quickActions, ...cur.devices, ...cur.quickActions]) seen.add(d.id);
     writeAtomic(this.importState, JSON.stringify({ hash, seen: [...seen] }));
   }

@@ -173,7 +173,7 @@ export function Settings() {
           onDelete={() => { change(c => { c.devices = c.devices.filter(x => x.id !== edit.device.id); }); setEdit(null); }} />
       )}
       {edit?.kind === 'room' && (
-        <RoomEditor initial={edit.room} isNew={edit.isNew} deviceCount={draft.devices.filter(d => d.room === edit.room.id).length} onClose={() => setEdit(null)}
+        <RoomEditor initial={edit.room} isNew={edit.isNew} deviceCount={draft.devices.filter(d => d.room === edit.room.id).length} rooms={draft.rooms} onClose={() => setEdit(null)}
           onSave={r => { change(c => { const i = c.rooms.findIndex(x => x.id === r.id); if (i >= 0) c.rooms[i] = r; else c.rooms.push({ ...r, id: slug(r.name, new Set(c.rooms.map(x => x.id))) }); }); setEdit(null); }}
           onDelete={() => { change(c => { c.rooms = c.rooms.filter(x => x.id !== edit.room.id); }); setEdit(null); }} />
       )}
@@ -253,13 +253,19 @@ function DeviceEditor({ initial, isNew, rooms, onClose, onSave, onDelete }:
   );
 }
 
-function RoomEditor({ initial, isNew, deviceCount, onClose, onSave, onDelete }:
-  { initial: Room; isNew: boolean; deviceCount: number; onClose: () => void; onSave: (r: Room) => void; onDelete: () => void }) {
+function RoomEditor({ initial, isNew, deviceCount, rooms, onClose, onSave, onDelete }:
+  { initial: Room; isNew: boolean; deviceCount: number; rooms: Room[]; onClose: () => void; onSave: (r: Room) => void; onDelete: () => void }) {
   const [r, setR] = useState(initial);
   return (
     <Sheet open title={isNew ? 'New room' : 'Edit room'} onClose={onClose}>
       <form class="form" onSubmit={e => { e.preventDefault(); onSave(r); }}>
         <label class="field"><span>Name</span><input required maxLength={40} value={r.name} onInput={e => setR({ ...r, name: (e.target as HTMLInputElement).value })} /></label>
+        <label class="field"><span>Shares heating with</span>
+          <select value={r.heatFrom ?? ''} onChange={e => { const v = (e.target as HTMLSelectElement).value; const { heatFrom: _, ...rest } = r; setR(v ? { ...rest, heatFrom: v } : rest); }}>
+            <option value="">Its own heating</option>
+            {rooms.filter(x => x.id !== r.id).map(x => <option value={x.id}>{x.name}</option>)}
+          </select>
+        </label>
         <fieldset class="icons"><legend>Icon</legend>
           {ICON_NAMES.map(n => <button type="button" class="icon-btn" aria-label={n} aria-pressed={r.icon === n} onClick={() => setR({ ...r, icon: n })}><Icon name={n} /></button>)}
         </fieldset>

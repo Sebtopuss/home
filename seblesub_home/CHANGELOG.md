@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.10
+
+- Pup chat waits for slow answers (up to 90 seconds) instead of saying Pup is napping.
+- Rooms can share heating: the dining room now shows the living room thermostat and borrows its
+  temperature. Set it per room in Settings ("Shares heating with").
+
 ## 1.0.0-beta.9
 
 - Music tab, rebuilt on Music Assistant: pick a speaker, see what's playing with big artwork,

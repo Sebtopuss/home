@@ -161,3 +161,24 @@ test('merge skips devices whose entity is already configured', () => {
   writeFileSync(importFile, JSON.stringify({ ...base(), devices: [{ ...base().devices[0], id: 'couch-2' }] }));
   assert.deepEqual(new ConfigStore(dir, importFile).load().devices.map(d => d.id), ['couch']);
 });
+
+test('shared heating must point at another existing room', () => {
+  const c = base();
+  c.rooms.push({ id: 'dining', name: 'Dining', icon: 'table', heatFrom: c.rooms[0].id });
+  assert.equal(validateConfig(c).rooms.at(-1)!.heatFrom, c.rooms[0].id);
+  assert.throws(() => validateConfig({ ...c, rooms: [...c.rooms.slice(0, -1), { id: 'dining', name: 'Dining', icon: 'table', heatFrom: 'nowhere' }] }), ConfigError);
+  assert.throws(() => validateConfig({ ...c, rooms: [...c.rooms.slice(0, -1), { id: 'dining', name: 'Dining', icon: 'table', heatFrom: 'dining' }] }), ConfigError);
+});
+
+test('import file can set shared heating on an existing room once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sh-heat-'));
+  const imp = join(dir, 'import.json');
+  const c = base();
+  c.rooms.push({ id: 'dining', name: 'Dining', icon: 'table' });
+  writeFileSync(imp, JSON.stringify(c));
+  new ConfigStore(join(dir, 'data'), imp).get();
+  c.rooms[c.rooms.length - 1] = { id: 'dining', name: 'Dining', icon: 'table', heatFrom: c.rooms[0].id };
+  writeFileSync(imp, JSON.stringify(c));
+  const s = new ConfigStore(join(dir, 'data'), imp, () => {});
+  assert.equal(s.get().rooms.find(r => r.id === 'dining')!.heatFrom, c.rooms[0].id);
+});

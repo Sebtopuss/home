@@ -49,3 +49,15 @@ test('quick actions never expose entity ids', () => {
   const v = buildView(config, get, 'owner', true);
   assert.equal(JSON.stringify(v.quickActions).includes('scene.'), false);
 });
+
+test('a room that shares heating shows the other room’s thermostat', () => {
+  const c: Config = { ...config,
+    rooms: [...config.rooms, { id: 'dining', name: 'Dining room', icon: 'table', heatFrom: 'living' }],
+    devices: [...config.devices,
+      { id: 'heat', entity: 'climate.demo_heat', type: 'climate', name: 'Heating', room: 'living', audience: 'guest' },
+      { id: 'table', entity: 'light.demo_table', type: 'light', name: 'Table', room: 'dining', audience: 'guest' }],
+  };
+  const v = buildView(c, () => undefined, 'guest', true);
+  assert.deepEqual(v.rooms.find(r => r.id === 'dining')!.devices.map(d => d.id), ['heat', 'table']);
+  assert.deepEqual(v.rooms.find(r => r.id === 'living')!.devices.map(d => d.id), ['couch', 'heat']);
+});

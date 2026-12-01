@@ -1,7 +1,8 @@
 export type DeviceType = 'light' | 'switch' | 'fan' | 'climate' | 'tv' | 'media' | 'vacuum' | 'scene' | 'script' | 'sensor' | 'binary_sensor' | 'oven' | 'dishwasher' | 'printer' | 'alarm' | 'pc' | 'console';
 export type Audience = 'guest' | 'owner';
 export interface Limits { minTemp?: number; maxTemp?: number; maxVolume?: number }
-export interface Room { id: string; name: string; icon: string }
+/** heatFrom: another room whose heating (and room sensors, when this room has none) this room shares. */
+export interface Room { id: string; name: string; icon: string; heatFrom?: string }
 export interface Device { id: string; entity: string; type: DeviceType; name: string; room: string; audience: Audience; limits?: Limits }
 export interface QuickAction { id: string; entity: string; name: string; icon: string; audience: Audience }
 export interface Config {
@@ -99,10 +100,13 @@ export function validateConfig(raw: unknown): Config {
   const uniqueRoom = uniqueIn(roomSeen), unique = uniqueIn(controlSeen);
 
   const rooms = (Array.isArray(c.rooms) ? c.rooms : fail('rooms must be a list')).map((r, i): Room => {
-    const o = obj(r, `Room ${i + 1}`); onlyKeys(o, ['id', 'name', 'icon'], `Room ${i + 1}`);
-    return { id: uniqueRoom(id(o.id, 'Room'), 'Room'), name: name(o.name, 'Room'), icon: text(o.icon ?? 'home', 'Room icon', 30) };
+    const o = obj(r, `Room ${i + 1}`); onlyKeys(o, ['id', 'name', 'icon', 'heatFrom'], `Room ${i + 1}`);
+    const room: Room = { id: uniqueRoom(id(o.id, 'Room'), 'Room'), name: name(o.name, 'Room'), icon: text(o.icon ?? 'home', 'Room icon', 30) };
+    if (o.heatFrom !== undefined && o.heatFrom !== '') room.heatFrom = id(o.heatFrom, 'Shared heating room');
+    return room;
   });
   const roomIds = new Set(rooms.map(r => r.id));
+  for (const r of rooms) if (r.heatFrom && (r.heatFrom === r.id || !roomIds.has(r.heatFrom))) fail(`${r.name} shares heating with a room that does not exist`);
 
   const devices = (Array.isArray(c.devices) ? c.devices : fail('devices must be a list')).map((d, i): Device => {
     const o = obj(d, `Device ${i + 1}`);

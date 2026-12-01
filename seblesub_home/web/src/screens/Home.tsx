@@ -45,7 +45,7 @@ function happening(d: DeviceView) {
 
 /** Things worth a glance: what's playing, the oven, the vacuum. Tap to open the full controls. */
 function HappeningNow({ v }: { v: ViewModel }) {
-  const items = v.rooms.flatMap(r => r.devices.map(d => ({ d, text: happening(d) }))).filter(x => x.text);
+  const items = [...new Map(v.rooms.flatMap(r => r.devices).map(d => [d.id, d])).values()].map(d => ({ d, text: happening(d) })).filter(x => x.text);
   if (!items.length) return null;
   return (
     <section aria-labelledby="now-h">

@@ -33,7 +33,7 @@ function EqBars({ on }: { on: boolean }) {
 
 export function Music({ v }: { v: ViewModel }) {
   const players = v.music?.players ?? [];
-  const others = v.rooms.flatMap(r => r.devices.filter(d => d.type === 'media' || d.type === 'tv').map(d => ({ d, room: r.name })));
+  const others = [...new Map(v.rooms.flatMap(r => r.devices.filter(d => d.type === 'media' || d.type === 'tv').map(d => [d.id, { d, room: r.name }] as const))).values()];
   const [pick, setPick] = useState<string | null>(() => { try { return localStorage.getItem(PICK_KEY); } catch { return null; } });
   const player = players.find(p => p.id === pick) ?? players[0];
   const choose = (id: string) => { setPick(id); try { localStorage.setItem(PICK_KEY, id); } catch { /* private mode */ } };

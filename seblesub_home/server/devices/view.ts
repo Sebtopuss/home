@@ -24,7 +24,7 @@ export function buildView(config: Config, get: (id: string) => EntityState | und
   climate: (roomId: string) => { temp: number | null; humidity: number | null } | undefined = () => undefined): ViewModel {
   const visible = (audience: Audience) => role === 'owner' || audience === 'guest';
   const rooms = config.rooms
-    .map(r => ({ id: r.id, name: r.name, icon: r.icon, devices: config.devices.filter(d => d.room === r.id && visible(d.audience)).map(d => { const v = toView(d, get(d.entity)); return extra(d, v) ?? v; }), climate: climate(r.id) }))
+    .map(r => ({ id: r.id, name: r.name, icon: r.icon, devices: config.devices.filter(d => (d.room === r.id || (d.type === 'climate' && !!r.heatFrom && d.room === r.heatFrom)) && visible(d.audience)).map(d => { const v = toView(d, get(d.entity)); return extra(d, v) ?? v; }), climate: climate(r.id) }))
     .filter(r => r.devices.length > 0);
   return {
     role,

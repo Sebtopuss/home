@@ -99,6 +99,13 @@ export function createApp(deps: AppDeps): Server {
         if (d.type === 'console') nextConsole.set(d.id, resolveConsole(d.entity, rows));
       }
       for (const r of config.rooms) { const c = resolveRoomClimate(r, rows); if (c.temp || c.humidity) nextClimate.set(r.id, c); }
+      // A room that shares its heating borrows the other room's sensors for whatever it can't measure itself.
+      for (const r of config.rooms) {
+        const from = r.heatFrom ? nextClimate.get(r.heatFrom) : undefined;
+        if (!from) continue;
+        const own = nextClimate.get(r.id);
+        nextClimate.set(r.id, { temp: own?.temp ?? from.temp, humidity: own?.humidity ?? from.humidity });
+      }
       const nextLighting = new Map<string, LightingItem[]>();
       for (const r of config.rooms) {
         const automations: string[] = [];
