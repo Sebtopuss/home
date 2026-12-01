@@ -25,6 +25,9 @@ const P: Record<string, string> = {
   sparkle: 'M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6',
   gauge: 'M4 18a8 8 0 1 1 16 0M12 18l4-6',
   door: 'M6 3h10v18H6zM16 21h3M13 12h.01',
+  table: 'M3 9h18M5 9v11M19 9v11M7 9l2-4h6l2 4',
+  drop: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z',
+  stairs: 'M3 20h5v-5h5v-5h5V5h3',
   play: 'M7 4l13 8-13 8z',
   pause: 'M7 4h4v16H7zM14 4h4v16h-4z',
   playpause: 'M4 5l9 7-9 7zM15 5h2v14h-2zM19 5h2v14h-2z',
@@ -58,7 +61,7 @@ const P: Record<string, string> = {
   dot: 'M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
 };
 
-export const ICON_NAMES = ['home', 'sofa', 'cooking', 'bed', 'tree', 'moon', 'sun', 'film', 'power', 'star', 'bulb', 'plug', 'fan', 'thermo', 'tv', 'speaker', 'robot', 'sparkle', 'door', 'music', 'gauge'];
+export const ICON_NAMES = ['home', 'sofa', 'cooking', 'bed', 'tree', 'moon', 'sun', 'film', 'power', 'star', 'bulb', 'plug', 'fan', 'thermo', 'tv', 'speaker', 'robot', 'sparkle', 'door', 'table', 'drop', 'stairs', 'music', 'gauge'];
 
 export function Icon({ name, size = 22, label }: { name: string; size?: number; label?: string }) {
   return (
