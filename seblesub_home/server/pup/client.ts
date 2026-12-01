@@ -37,10 +37,23 @@ export class PupClient {
     }
   }
 
+  /** Set when Pup AI answers 401: the companion keys of the two add-ons don't match. */
+  keyRejected = false;
+  log: (msg: string) => void = msg => console.warn(msg);
+
+  private rejected() {
+    if (!this.keyRejected) this.log(this.secret
+      ? 'Pup AI rejected the companion key. Make the pup_companion_key option match Pup AI\'s companion_key option.'
+      : 'Pup AI needs a companion key. Copy Pup AI\'s companion_key option into this add-on\'s pup_companion_key option.');
+    this.keyRejected = true; this.guestChatReady = false;
+  }
+
   /** Checks whether Pup has the guest-safe endpoint yet. */
   async probe(): Promise<boolean> {
     try {
       const r = await this.send('/api/companion/chat');
+      if (r.status === 401 || r.status === 403) { this.rejected(); return false; }
+      this.keyRejected = false;
       this.guestChatReady = r.ok;
     } catch { this.guestChatReady = false; }
     return this.guestChatReady;
@@ -48,6 +61,11 @@ export class PupClient {
 
   async chat(text: string, audience: Audience, thread: string): Promise<{ reply: string }> {
     const r = await this.send('/api/companion/chat', { method: 'POST', body: { message: text, audience, thread } });
+    if (r.status === 401 || r.status === 403) {
+      this.rejected();
+      if (audience === 'guest') throw new PupUnavailable();
+      return this.ownerFallback(text);
+    }
     if (r.status === 404 || r.status === 405) {
       this.guestChatReady = false;
       if (audience === 'guest') throw new PupUnavailable();

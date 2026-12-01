@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.14
+
+- Pup chat: when Pup AI rejects the companion key, the log now says so plainly, and your own chat
+  falls back to Pup's web chat instead of saying Pup is napping. Guests need the keys to match.
+
 ## 1.0.0-beta.13
 
 - Oven: the temperature is no longer capped at 100 °C while the oven is off. Home Connect only reports

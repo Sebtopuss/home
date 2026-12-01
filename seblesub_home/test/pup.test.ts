@@ -40,6 +40,22 @@ test('owner falls back to Pup web chat on 404 and returns his latest reply', asy
   assert.deepEqual(await pup.chat('hello', 'owner', 't1'), { reply: 'Hi Seb!' });
   assert.deepEqual(f.calls.find(c => c.url.endsWith('/api/chat'))!.body, { text: 'hello' });
 });
+test('a rejected companion key is logged once, guests get napping and the owner falls back to web chat', async () => {
+  const f = fakeFetch({
+    'GET /api/companion/chat': () => ({ status: 401 }),
+    'POST /api/companion/chat': () => ({ status: 401 }),
+    'POST /api/chat': () => ({ status: 200, json: { ok: true } }),
+    'GET /api/chat?channel=web': () => ({ status: 200, json: [{ role: 'user', text: 'hello' }, { role: 'pup', text: 'Hi Seb!' }] }),
+  });
+  const pup = new PupClient('http://pup:8099', f.fetcher, 'wrong');
+  const logs: string[] = []; pup.log = m => logs.push(m);
+  assert.equal(await pup.probe(), false);
+  await assert.rejects(pup.chat('hello', 'guest', 't1'), PupUnavailable);
+  assert.deepEqual(await pup.chat('hello', 'owner', 't1'), { reply: 'Hi Seb!' });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /pup_companion_key/);
+  assert.equal(pup.keyRejected, true);
+});
 test('companion 200 marks guest chat ready', async () => {
   const f = fakeFetch({ 'GET /api/companion/chat': () => ({ status: 200, json: { ready: true } }) });
   const pup = new PupClient('http://pup:8099', f.fetcher);
