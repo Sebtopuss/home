@@ -82,3 +82,12 @@ test('stop presses the stop button', () => {
   assert.deepEqual(planOven(oven, r, states({ 'sensor.oven_operation_state': 'run' }), 'stop', undefined),
     { domain: 'button', service: 'press', data: { entity_id: 'button.oven_stop_program' } });
 });
+
+test('an unavailable setpoint entity’s placeholder 0–100 range does not cap the oven', () => {
+  const r = resolveOven(oven.entity, rows)!;
+  const s = states();
+  const off = (id: string) => id === 'number.kitchen_oven_setpoint_temperature' ? st(id, 'unavailable', { min: 0, max: 100 }) : s(id);
+  const v = ovenView(oven, r, off);
+  assert.equal(v.max, 250);
+  assert.equal(v.min, 50);
+});

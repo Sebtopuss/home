@@ -100,7 +100,9 @@ function programs(o: OvenParts, get: Get) {
 
 function limits(d: Device, o: OvenParts, get: Get) {
   const l = { ...defaultLimits('oven'), ...d.limits };
-  const sp = get(o.parts.setpoint ?? '')?.attributes;
+  // Home Connect only reports the real range while the oven is on; offline it shows a 0–100 placeholder.
+  const spState = get(o.parts.setpoint ?? '');
+  const sp = spState && !['unavailable', 'unknown'].includes(spState.state) && (num(spState.attributes.max) ?? 0) > 100 ? spState.attributes : undefined;
   return { min: Math.max(l.minTemp ?? 50, num(sp?.min) ?? 30), max: Math.min(l.maxTemp ?? 250, num(sp?.max) ?? 275) };
 }
 

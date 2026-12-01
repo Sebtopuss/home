@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.13
+
+- Oven: the temperature is no longer capped at 100 °C while the oven is off. Home Connect only reports
+  the real range once the oven is on, so the app now uses your own limits (50–250 °C) until then.
+
 ## 1.0.0-beta.12
 
 - Wake-up alarm: the guest room lights now fade in like a sunrise over 15 minutes. A new sleep mode
