@@ -61,7 +61,11 @@ export function demoStates(): EntityState[] {
     s('media_player.demo_tv', 'playing', { volume_level: 0.18, is_volume_muted: false, source: 'Netflix', app_name: 'Netflix', source_list: ['HDMI 1', 'Netflix', 'YouTube', 'Plex', 'Prime Video', 'Disney+', 'Spotify', 'Live TV'], media_title: 'Planet Earth II', media_series_title: 'Islands', entity_picture: '/api/media_player_proxy/media_player.demo_tv?token=demo&cache=1', media_duration: 3000, media_position: 1260, media_position_updated_at: new Date().toISOString() }),
     s('media_player.demo_kitchen_speaker', 'playing', { volume_level: 0.3, media_title: 'Sunday Morning', media_artist: 'Maroon Five', media_album_name: 'Songs About Jane', entity_picture: '/api/media_player_proxy/media_player.demo_kitchen_speaker?token=demo&cache=2', media_duration: 245, media_position: 61, media_position_updated_at: new Date().toISOString(), shuffle: false, repeat: 'off' }),
     s('media_player.demo_bed_tv', 'off', { source_list: ['Plex', 'Netflix'] }),
-    s('vacuum.demo_robot', 'docked', { battery_level: 100, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'] }),
+    s('media_player.demo_ma_kitchen', 'playing', { friendly_name: 'Kitchen speaker+', volume_level: 0.3, media_title: 'Sunday Morning', media_artist: 'Maroon Five', media_album_name: 'Songs About Jane', entity_picture: '/api/media_player_proxy/media_player.demo_kitchen_speaker?token=demo&cache=2', media_duration: 245, media_position: 61, media_position_updated_at: new Date().toISOString(), shuffle: false, repeat: 'off' }),
+    s('media_player.demo_ma_living', 'idle', { friendly_name: 'Living Room TV+', volume_level: 0.2 }),
+    s('media_player.demo_ma_bedroom', 'paused', { friendly_name: 'Master bedroom speaker+', volume_level: 0.12, media_title: 'Weightless', media_artist: 'Marconi Union', shuffle: true, repeat: 'all' }),
+    s('media_player.demo_ma_house', 'idle', { friendly_name: 'House Speakers+', volume_level: 0.25 }),
+    s('vacuum.demo_robot', 'docked', { battery_level: 100, fan_speed: 'balanced', fan_speed_list: ['quiet', 'balanced', 'turbo', 'max'], supported_features: 16384 | 8192 | 4 }),
     s('sensor.demo_oven_operation_state', 'ready'), s('sensor.demo_oven_current_oven_cavity_temperature', '24', { unit_of_measurement: '°C' }),
     s('sensor.demo_oven_door', 'closed'), s('binary_sensor.demo_oven_remote_start', 'on'), s('binary_sensor.demo_oven_local_control', 'off'),
     s('switch.demo_oven_child_lock', 'off'), s('switch.demo_oven_power', 'on'), s('sensor.demo_oven_program_progress', '0'),
@@ -105,8 +109,14 @@ export function demoStates(): EntityState[] {
     s('remote.demo_xbox', 'on'), s('sensor.demo_xbox_free_space_internal_storage', '214.6', { unit_of_measurement: 'GB' }), s('sensor.demo_xbox_total_space_internal_storage', '802.1', { unit_of_measurement: 'GB' }),
     s('binary_sensor.demo_gamer', 'on', { friendly_name: 'Sebtopus' }), s('binary_sensor.demo_gamer_in_game', 'on'), s('sensor.demo_gamer_now_playing', 'Forza Horizon 5'),
     s('sensor.demo_gamer_status', 'Online'), s('sensor.demo_gamer_gamerscore', '11098'), s('sensor.demo_gamer_in_party', '0'), s('sensor.demo_gamer_last_online', '2026-12-01T14:00:00+00:00'),
+    // Adaptive Lighting and an automation for the living room lights.
+    s('switch.adaptive_lighting_living_room', 'on', { friendly_name: 'Adaptive Lighting: Living room' }),
+    s('switch.adaptive_lighting_adapt_brightness_living_room', 'on', { friendly_name: 'Adaptive Lighting: Living room Adapt Brightness' }),
+    s('switch.adaptive_lighting_sleep_mode_living_room', 'off', { friendly_name: 'Adaptive Lighting: Living room Sleep Mode' }),
+    s('automation.demo_living_motion_lights', 'on', { friendly_name: 'Living room - lights on with motion' }),
+    s('automation.demo_movie_dim', 'off', { friendly_name: 'Movie - dim the spots' }),
     // House-wide extras: doorbell, bins, fridge, rain and the shopping list.
-    s('event.demo_front_door_doorbell_chime', new Date().toISOString(), { event_type: 'ring' }), s('camera.demo_front_door_doorbell', 'streaming'),
+    s('event.demo_front_door_doorbell_chime', new Date().toISOString(), { event_type: 'ring' }), s('camera.demo_front_door_doorbell', 'streaming', { friendly_name: 'Front door' }), s('camera.demo_backyard', 'idle', { friendly_name: 'Backyard' }),
     s('sensor.afvalwijzer_today', 'geen'), s('sensor.afvalwijzer_tomorrow', 'restafval'),
     s('binary_sensor.demo_refrigerator_open_refrigerator_door_alarm', 'off'), s('input_select.pup_ai_rain_forecast', 'rain'),
     s('todo.shopping_list', '3'),
@@ -122,17 +132,24 @@ export function demoStates(): EntityState[] {
 /** The registry bits of the demo house: devices, MACs and areas. */
 export function demoRegistry() {
   const entityDevices: Record<string, string> = { ...demoDevices(), 'media_player.demo_tv': 'demo-tv-device' };
-  const entityPlatforms: Record<string, string> = {};
+  const entityPlatforms: Record<string, string> = {}, entityConfigEntries: Record<string, string> = {};
   for (const x of demoStates()) {
     if (x.entity_id.includes('demo_lg_c1_')) entityDevices[x.entity_id] = 'demo-tv-mqtt';
     if (x.entity_id.includes('demo_xbox')) { entityDevices[x.entity_id] = 'demo-xbox'; entityPlatforms[x.entity_id] = 'xbox'; }
     if (x.entity_id.includes('demo_gamer')) { entityDevices[x.entity_id] = 'demo-xbox-account'; entityPlatforms[x.entity_id] = 'xbox'; }
     if (x.entity_id.includes('demo_front_door_doorbell')) entityDevices[x.entity_id] = 'demo-doorbell';
+    if (x.entity_id.startsWith('media_player.demo_ma_')) { entityPlatforms[x.entity_id] = 'music_assistant'; entityConfigEntries[x.entity_id] = 'demo-ma'; }
   }
   const entityAreas: Record<string, string> = {};
   for (const x of demoStates()) { const m = /^sensor\.demo_(\w+?)_climate_/.exec(x.entity_id); if (m) entityAreas[x.entity_id] = m[1]; }
+  Object.assign(entityAreas, { 'media_player.demo_ma_kitchen': 'kitchen', 'media_player.demo_ma_living': 'living', 'media_player.demo_ma_bedroom': 'bedroom' });
   return {
-    entityDevices, entityAreas, entityPlatforms,
+    entityDevices, entityAreas, entityPlatforms, entityConfigEntries,
+    responders: {
+      'music_assistant.search': (d: Record<string, unknown>) => demoSearch(String(d.name ?? '')),
+      'music_assistant.get_library': (d: Record<string, unknown>) => ({ items: DEMO_MUSIC.filter(i => i.media_type === d.media_type) }),
+    },
+    related: { 'light.demo_couch': { automation: ['automation.demo_living_motion_lights', 'automation.demo_movie_dim'] }, 'light.demo_spot_2': { automation: ['automation.demo_living_motion_lights'] } },
     todos: { 'todo.shopping_list': [
       { uid: 'milk', summary: 'Milk', status: 'needs_action' }, { uid: 'eggs', summary: 'Eggs', status: 'needs_action' },
       { uid: 'coffee', summary: 'Coffee beans', status: 'needs_action' }, { uid: 'bread', summary: 'Bread', status: 'completed' },
@@ -141,6 +158,22 @@ export function demoRegistry() {
     areas: [{ area_id: 'living', name: 'Living room' }, { area_id: 'kitchen', name: 'Kitchen' }, { area_id: 'guest', name: 'Guest room' }, { area_id: 'study', name: 'Study room' }, { area_id: 'bedroom', name: 'Bedroom' }],
   };
 }
+
+const art = (n: number) => `https://i.scdn.co/image/demo-${n}`;
+const artist = (name: string) => [{ media_type: 'artist', uri: `library://artist/${name.toLowerCase().replace(/\W+/g, '-')}`, name }];
+/** A small Music Assistant library for the demo. */
+export const DEMO_MUSIC = [
+  ...['Lazy Sunday Morning', 'Dinner Jazz', 'Focus Flow', 'Late Night Lo-fi', 'Kitchen Disco', 'Rainy Day'].map((name, i) => ({ media_type: 'playlist', uri: `library://playlist/${name.toLowerCase().replace(/\W+/g, '-')}`, name, owner: 'Seb', image: art(i) })),
+  ...[['Random Access Memories', 'Daft Punk'], ['Currents', 'Tame Impala'], ['Blue', 'Joni Mitchell'], ['In Rainbows', 'Radiohead'], ['Discovery', 'Daft Punk']].map(([name, by], i) => ({ media_type: 'album', uri: `library://album/${name.toLowerCase().replace(/\W+/g, '-')}`, name, artists: artist(by), image: art(10 + i) })),
+  ...['Daft Punk', 'Tame Impala', 'Joni Mitchell', 'Radiohead', 'Khruangbin'].map((name, i) => ({ media_type: 'artist', uri: `library://artist/${name.toLowerCase().replace(/\W+/g, '-')}`, name, image: art(20 + i) })),
+  ...[['One More Time', 'Daft Punk', 'Discovery'], ['The Less I Know the Better', 'Tame Impala', 'Currents'], ['Weird Fishes', 'Radiohead', 'In Rainbows'], ['A Case of You', 'Joni Mitchell', 'Blue'], ['Instant Crush', 'Daft Punk', 'Random Access Memories']].map(([name, by, album], i) => ({ media_type: 'track', uri: `library://track/${name.toLowerCase().replace(/\W+/g, '-')}`, name, artists: artist(by), album: { name: album }, image: art(10 + (i % 5)) })),
+  ...['Radio 538', 'NPO Radio 2', 'FIP', 'KEXP'].map((name, i) => ({ media_type: 'radio', uri: `library://radio/${name.toLowerCase().replace(/\W+/g, '-')}`, name, image: art(30 + i) })),
+];
+const demoSearch = (q: string) => {
+  const hit = (i: (typeof DEMO_MUSIC)[number]) => [i.name, ...('artists' in i ? (i.artists as { name: string }[]).map(a => a.name) : [])].some(x => x.toLowerCase().includes(q.toLowerCase()));
+  const of = (t: string) => DEMO_MUSIC.filter(i => i.media_type === t && hit(i));
+  return { tracks: of('track'), albums: of('album'), artists: of('artist'), playlists: of('playlist'), radio: of('radio') };
+};
 
 /** Appliance entities belong to one invented device each, like Home Connect and the printer integration do it. */
 export const demoDevices = (): Record<string, string> => Object.fromEntries(demoStates()

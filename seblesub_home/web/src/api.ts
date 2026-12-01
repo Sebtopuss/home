@@ -1,4 +1,4 @@
-import type { Config, Session, ChatMessage, EntityRow, Backup, ViewModel } from './types.ts';
+import type { MusicItem, Config, Session, ChatMessage, EntityRow, Backup, ViewModel } from './types.ts';
 
 export class ApiError extends Error {
   status: number;
@@ -56,6 +56,10 @@ export function createApi(fetcher: Fetcher = (u, i) => fetch(u, i)) {
     backups: () => call<{ backups: Backup[] }>('GET', '/api/settings/backups'),
     restore: (version: number) => call<{ config: Config }>('POST', '/api/settings/restore', { version }),
     viewAsGuest: () => call<ViewModel>('GET', '/api/view?as=guest'),
+    lighting: (room: string, entity: string, on: boolean) => call<{ ok: true }>('POST', '/api/lighting', { room, entity, on }),
+    musicSearch: (q: string) => call<{ results: Record<string, MusicItem[]> }>('GET', `/api/music/search?q=${encodeURIComponent(q)}`),
+    musicLibrary: (kind: string) => call<{ items: MusicItem[] }>('GET', `/api/music/library?kind=${encodeURIComponent(kind)}`),
+    music: (body: { player: string; action: string; uri?: string; type?: string; value?: unknown }) => call<{ ok: true }>('POST', '/api/music', body),
     list: () => call<{ items: { uid: string; summary: string; done: boolean }[] }>('GET', '/api/list'),
     listAction: (body: Record<string, string>) => call<{ ok: true }>('POST', '/api/list', body),
   };

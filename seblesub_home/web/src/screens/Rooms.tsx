@@ -7,6 +7,41 @@ import { t } from '../i18n.ts';
 import { roomSummary } from '../summary.ts';
 import { DeviceCard } from '../components/DeviceCard.tsx';
 import { ClimateLine } from './Home.tsx';
+import { Sheet, Toggle } from '../ui.tsx';
+
+type Lighting = NonNullable<ViewModel['rooms'][number]['lighting']>;
+/** Owner only: Adaptive Lighting and the automations that drive this room's lights, each on or off. */
+function LightingSettings({ room, items }: { room: string; items: Lighting }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const flip = async (entity: string, on: boolean) => {
+    setBusy(entity);
+    try { await api.lighting(room, entity, on); } catch (e) { say(errorText(e)); } finally { setBusy(null); }
+  };
+  const groups: [string, Lighting][] = [['Adaptive lighting', items.filter(i => i.kind === 'adaptive')], ['Automations', items.filter(i => i.kind === 'automation')]];
+  const off = items.filter(i => !i.on).length;
+  return (
+    <>
+      <button type="button" class="pill small lighting-btn" onClick={() => setOpen(true)}>
+        <Icon name="sparkle" size={16} />{t('Lighting settings')}{off > 0 && <span class="count">{off} {t('off')}</span>}
+      </button>
+      <Sheet open={open} title={t('Lighting settings')} onClose={() => setOpen(false)}>
+        {groups.map(([label, list]) => list.length > 0 && (
+          <section>
+            <h3 class="sheet-sub">{t(label)}</h3>
+            <div class="setting-list">{list.map(i => (
+              <div class={`setting-row${i.on ? '' : ' is-off'}`}>
+                <span>{i.name}</span>
+                <Toggle on={i.on} label={i.name} disabled={busy === i.entity} onFlip={v => void flip(i.entity, v)} />
+              </div>
+            ))}</div>
+          </section>
+        ))}
+        <p class="hint">{t('Switching an automation off stops it until you switch it back on.')}</p>
+      </Sheet>
+    </>
+  );
+}
 
 export function Rooms({ v }: { v: ViewModel }) {
   return (
@@ -58,7 +93,8 @@ export function Room({ v, id }: { v: ViewModel; id: string }) {
     <main class="screen">
       <a class="back" href="#/rooms"><Icon name="back" size={18} />{t('Rooms')}</a>
       <div class="room-head">
-        <div><h1 class="hi">{room.name}</h1><p class="sub">{sum.text}</p>{room.climate && <ClimateLine c={room.climate} />}</div>
+        <div><h1 class="hi">{room.name}</h1><p class="sub">{sum.text}</p>{room.climate && <ClimateLine c={room.climate} />}
+          {room.lighting && room.lighting.length > 0 && <LightingSettings room={room.id} items={room.lighting} />}</div>
         <LightsOff devices={room.devices} />
       </div>
       {GROUPS.map(([label, types]) => {
@@ -75,15 +111,3 @@ export function Room({ v, id }: { v: ViewModel; id: string }) {
   );
 }
 
-export function Music({ v }: { v: ViewModel }) {
-  const players = v.rooms.flatMap(r => r.devices.filter(d => d.type === 'media' || d.type === 'tv').map(d => ({ d, room: r.name })));
-  return (
-    <main class="screen">
-      <h1 class="hi">{t('Music')}</h1>
-      {players.length === 0 && <p class="empty">{t('No music players here yet.')}</p>}
-      <div class="list">
-        {players.map(({ d, room }) => <div><h2 class="section-h">{room}</h2><DeviceCard key={d.id} d={d} /></div>)}
-      </div>
-    </main>
-  );
-}

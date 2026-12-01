@@ -1,5 +1,6 @@
 // The phone sees exactly what the server sends; types come straight from the server so they never drift.
 export type { ViewModel } from '../../server/devices/view.ts';
+export type { MusicPlayer, MusicItem } from '../../server/devices/music.ts';
 export type { DeviceView, AttrValue } from '../../server/devices/adapters.ts';
 export type { Config, Device, Room, QuickAction, DeviceType, Audience, Limits } from '../../server/config/schema.ts';
 

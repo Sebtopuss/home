@@ -14,6 +14,7 @@ export interface Extras {
   fridge: string[];
   rain: string | null;
   shopping: string | null;
+  cameras: string[];
 }
 
 /** How long a ring stays on the Home screen. */
@@ -33,12 +34,14 @@ export function resolveExtras(rows: EntityInfo[]): Extras {
     fridge: rows.filter(r => r.domain === 'binary_sensor' && /(refrigerator|fridge|freezer).*door.*(alarm|open)|door.*(refrigerator|fridge|freezer)/.test(r.entity_id)).map(r => r.entity_id),
     rain: find(/^input_select\..*rain_forecast$/),
     shopping: rows.some(r => r.entity_id === 'todo.shopping_list') ? 'todo.shopping_list' : null,
+    // Every camera in the house, except the printer's own and mail "delivery" image feeds.
+    cameras: rows.filter(r => r.domain === 'camera' && !/printer|mail_|delivery/.test(r.entity_id)).map(r => r.entity_id),
   };
 }
 
 export function extrasEntities(x: Extras | null): string[] {
   if (!x) return [];
-  return [x.doorbell?.event, x.doorbell?.camera, x.binsToday, x.binsTomorrow, ...x.fridge, x.rain, x.shopping].filter((e): e is string => !!e);
+  return [x.doorbell?.event, x.doorbell?.camera, x.binsToday, x.binsTomorrow, ...x.fridge, x.rain, x.shopping, ...x.cameras].filter((e): e is string => !!e);
 }
 
 const BIN_NAMES: Record<string, string> = { restafval: 'Residual waste', gft: 'Organic waste', papier: 'Paper', pmd: 'Plastic', plastic: 'Plastic', kerstbomen: 'Christmas trees', textiel: 'Textiles', glas: 'Glass' };
@@ -48,7 +51,7 @@ export function binsText(state: string | undefined): string | null {
 }
 
 export interface Notice { kind: 'bins' | 'fridge' | 'rain'; text: string; when?: string }
-export interface HomeExtras { notices: Notice[]; doorbell: { at: string; camera: boolean } | null; shopping: number | null }
+export interface HomeExtras { notices: Notice[]; doorbell: { at: string; camera: boolean } | null; shopping: number | null; cameras?: { id: string; name: string }[] }
 
 export function homeExtras(x: Extras | null, get: Get, now = Date.now()): HomeExtras {
   if (!x) return { notices: [], doorbell: null, shopping: null };
@@ -66,6 +69,11 @@ export function homeExtras(x: Extras | null, get: Get, now = Date.now()): HomeEx
   }
   const list = get(x.shopping ?? '');
   return { notices, doorbell, shopping: ok(list) && Number.isFinite(Number(list!.state)) ? Number(list!.state) : null };
+}
+
+/** For the owner: the house's cameras that are online, with their names. */
+export function cameraList(x: Extras | null, get: Get) {
+  return (x?.cameras ?? []).filter(id => ok(get(id))).map(id => ({ id, name: String(get(id)!.attributes.friendly_name ?? id).replace(/\s*PROFILE_\d+$/i, '').slice(0, 60) }));
 }
 
 export function ringActive(x: Extras | null, get: Get, now = Date.now()) {

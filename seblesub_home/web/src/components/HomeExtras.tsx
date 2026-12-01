@@ -92,3 +92,35 @@ function ShoppingSheet({ open, count, onClose }: { open: boolean; count: number;
     </Sheet>
   );
 }
+
+/** Owner only: every camera in the house as a live-ish snapshot grid; tap one for a big view. */
+export function Cameras({ home }: { home: Home }) {
+  const cams = home.cameras ?? [];
+  const [open, setOpen] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!cams.length) return;
+    const id = setInterval(() => setTick(x => x + 1), open ? 2000 : 10_000);
+    return () => clearInterval(id);
+  }, [cams.length, open]);
+  if (!cams.length) return null;
+  const src = (id: string) => `/api/camera/${encodeURIComponent(id)}?n=${tick}`;
+  const current = cams.find(c => c.id === open);
+  return (
+    <section aria-labelledby="cams-h">
+      <h2 id="cams-h" class="section-h">{t('Cameras')}</h2>
+      <div class="cam-grid">
+        {cams.map(c => (
+          <button type="button" class="cam" onClick={() => setOpen(c.id)}>
+            <img src={src(c.id)} alt="" loading="lazy" onError={e => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} onLoad={e => { (e.target as HTMLImageElement).style.visibility = ''; }} />
+            <span>{c.name}</span>
+          </button>
+        ))}
+      </div>
+      <Sheet open={!!current} title={current?.name ?? ''} onClose={() => setOpen(null)}>
+        {current && <img class="cam-big" src={src(current.id)} alt={current.name} />}
+        <p class="hint">{t('Refreshes every 2 seconds while open.')}</p>
+      </Sheet>
+    </section>
+  );
+}

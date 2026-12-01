@@ -7,7 +7,8 @@ import { lang, t } from './i18n.ts';
 import { TabBar, type Tab } from './components/TabBar.tsx';
 import { OfflineBanner } from './components/OfflineBanner.tsx';
 import { Home } from './screens/Home.tsx';
-import { Rooms, Room, Music } from './screens/Rooms.tsx';
+import { Rooms, Room } from './screens/Rooms.tsx';
+import { Music } from './screens/Music.tsx';
 import { Pup } from './screens/Pup.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { PupFace } from './components/PupFace.tsx';
@@ -35,7 +36,7 @@ function App() {
       </main>
     );
   }
-  const hasMusic = v.rooms.some(r => r.devices.some(d => d.type === 'media' || d.type === 'tv'));
+  const hasMusic = !!v.music?.players.length || v.rooms.some(r => r.devices.some(d => d.type === 'media' || d.type === 'tv'));
   const tabs: Tab[] = [
     { href: '#/', icon: 'home', label: 'Home' },
     { href: '#/rooms', icon: 'rooms', label: 'Rooms' },

@@ -12,10 +12,13 @@ import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_R
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
 import { Alarms, wakeCalls } from '../devices/alarm.ts';
-import { resolveExtras, extrasEntities, homeExtras, ringActive, parseItems, type Extras } from '../devices/extras.ts';
+import { adaptiveFor, lightingItems, lightingView, type LightingItem } from '../devices/lighting.ts';
+import { resolveExtras, extrasEntities, homeExtras, ringActive, cameraList, parseItems, type Extras } from '../devices/extras.ts';
 import { resolveTvLink, tvLinkAttrs, resolvePc, resolveConsole, consoleAttrs, planConsole, type ConsoleParts, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
 import type { DeviceView } from '../devices/adapters.ts';
 import { buildView, type PupState } from '../devices/view.ts';
+import { areasOf, canCleanArea } from '../devices/areas.ts';
+import { resolveMusic, musicPlayers, searchResults, libraryItems, isMusicUri, MUSIC_TYPES, type MusicParts } from '../devices/music.ts';
 import { checkRequest, clientIp, RateLimiter } from './guards.ts';
 import { serveStatic, SECURITY_HEADERS } from './static.ts';
 
@@ -57,6 +60,7 @@ export function createApp(deps: AppDeps): Server {
   const apiLimiter = new RateLimiter(180, 60_000);
   const pupLimiter = new RateLimiter(20, 10 * 60_000);
   const listLimiter = new RateLimiter(30, 10 * 60_000);
+  const musicLimiter = new RateLimiter(120, 10 * 60_000);
   const clients = new Set<{ res: ServerResponse; sid: string; last: string }>();
   let entityCache: { at: number; rows: EntityInfo[] } | null = null;
 
@@ -73,6 +77,15 @@ export function createApp(deps: AppDeps): Server {
   let climates = new Map<string, RoomClimate>();
   let climateLog = '';
   let extras: Extras | null = null;
+  let lighting = new Map<string, LightingItem[]>();
+  let haAreas: { id: string; name: string }[] = [];
+  let music: MusicParts | null = null;
+  /** Artwork URLs Music Assistant gave us; only these are proxied. */
+  const musicImages = new Set<string>();
+  const rememberImages = (items: { image: string | null }[]) => {
+    for (const i of items) if (i.image) { musicImages.delete(i.image); musicImages.add(i.image); }
+    while (musicImages.size > 3000) musicImages.delete(musicImages.values().next().value!);
+  };
   const refreshOvens = async () => {
     const config = store.get();
     const list = config.devices.filter(isAppliance);
@@ -86,6 +99,18 @@ export function createApp(deps: AppDeps): Server {
         if (d.type === 'console') nextConsole.set(d.id, resolveConsole(d.entity, rows));
       }
       for (const r of config.rooms) { const c = resolveRoomClimate(r, rows); if (c.temp || c.humidity) nextClimate.set(r.id, c); }
+      const nextLighting = new Map<string, LightingItem[]>();
+      for (const r of config.rooms) {
+        const automations: string[] = [];
+        for (const d of config.devices.filter(x => x.room === r.id && x.type === 'light')) {
+          try { automations.push(...((await ha.related(d.entity)).automation ?? [])); } catch { /* older HA: no related search */ }
+        }
+        const items = lightingItems(adaptiveFor(r, rows), automations);
+        if (items.length) nextLighting.set(r.id, items);
+      }
+      lighting = nextLighting;
+      haAreas = areasOf(rows, config.rooms.map(r => r.name));
+      music = resolveMusic(rows);
       tvLinks = nextTv; pcs = nextPc; consoles = nextConsole; extras = resolveExtras(rows); climates = nextClimate;
       const log = config.rooms.map(r => `${r.id}: ${climates.get(r.id)?.temp ?? '–'} / ${climates.get(r.id)?.humidity ?? '–'}`).join('; ');
       if (log !== climateLog) { climateLog = log; console.log(`Room climate sensors: ${log}`); }
@@ -129,6 +154,8 @@ export function createApp(deps: AppDeps): Server {
     ...[...consoles.values()].flatMap(p => [p.remote, p.free, p.total, ...Object.values(p.account)].filter((x): x is string => !!x)),
     ...[...climates.values()].flatMap(c => [c.temp, c.humidity].filter((x): x is string => !!x)),
     ...extrasEntities(extras),
+    ...[...lighting.values()].flatMap(items => items.map(i => i.entity)),
+    ...(music?.players.map(p => p.entity) ?? []),
   ]);
   watchAll(store.get());
 
@@ -171,6 +198,9 @@ export function createApp(deps: AppDeps): Server {
       if (v.available) return { ...v, attrs: { ...v.attrs, ...ca } };
       return ca.gamer ? { ...v, available: true, state: 'unreachable', attrs: ca } : undefined;
     }
+    if (d.type === 'vacuum' && v.available && canCleanArea(ha.get(d.entity)) && haAreas.length) {
+      return { ...v, attrs: { ...v.attrs, areaIds: haAreas.map(a => a.id), areaNames: haAreas.map(a => a.name) } };
+    }
     const attrs = v.available ? extraAttrs(d) : undefined;
     return attrs ? { ...v, attrs } : undefined;
   };
@@ -195,7 +225,17 @@ export function createApp(deps: AppDeps): Server {
     }
     return c.temp === null && c.humidity === null ? undefined : c;
   };
-  const viewFor = (role: Audience) => ({ ...buildView(store.get(), id => ha.get(id), role, ha.connected, pupState(), extraFor, roomClimate), home: homeExtras(extras, id => ha.get(id)) });
+  const viewFor = (role: Audience) => {
+    const get = (id: string) => ha.get(id);
+    const v = buildView(store.get(), get, role, ha.connected, pupState(), extraFor, roomClimate);
+    if (role === 'owner') v.rooms = v.rooms.map(r => (lighting.has(r.id) ? { ...r, lighting: lightingView(lighting.get(r.id)!, get) } : r));
+    const roomNames = store.get().rooms.map(r => r.name.toLowerCase());
+    const rank = (area: string | null) => { const i = area ? roomNames.indexOf(area.toLowerCase()) : -1; return i < 0 ? roomNames.length : i; };
+    return {
+      ...v, home: { ...homeExtras(extras, get), ...(role === 'owner' ? { cameras: cameraList(extras, get) } : {}) },
+      ...(music ? { music: { players: musicPlayers(music, get, rank) } } : {}),
+    };
+  };
 
   let pushTimer: NodeJS.Timeout | null = null;
   const pushAll = () => {
@@ -262,10 +302,25 @@ export function createApp(deps: AppDeps): Server {
     image(res, type, data, 3600);
   }
 
+  async function serveRemoteImage(res: ServerResponse, u: string) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    try {
+      const r = u.startsWith('https://') ? await fetchExternal(u, ac.signal) : null;
+      const type = r?.headers.get('content-type')?.split(';')[0].trim() ?? '';
+      if (!r || !r.ok || !/^image\/(png|jpeg|webp|gif)$/.test(type)) throw new Error();
+      const data = Buffer.from(await r.arrayBuffer());
+      if (data.length > MAX_IMAGE) throw new Error();
+      image(res, type, data, 86_400);
+    } catch { throw new HttpError(404, 'No artwork.'); }
+    finally { clearTimeout(timer); }
+  }
+
   async function serveArt(res: ServerResponse, deviceId: string, role: Audience) {
     const d = store.get().devices.find(x => x.id === deviceId);
-    if (!d || (d.type !== 'tv' && d.type !== 'media') || (d.audience === 'owner' && role !== 'owner')) throw new HttpError(404, 'No artwork.');
-    const pic = ha.get(d.entity)?.attributes.entity_picture;
+    const player = !d && music?.players.some(p => p.entity === deviceId) ? deviceId : null;
+    if (!player && (!d || (d.type !== 'tv' && d.type !== 'media') || (d.audience === 'owner' && role !== 'owner'))) throw new HttpError(404, 'No artwork.');
+    const pic = ha.get(player ?? d!.entity)?.attributes.entity_picture;
     if (typeof pic !== 'string') throw new HttpError(404, 'No artwork.');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 8000);
@@ -287,7 +342,7 @@ export function createApp(deps: AppDeps): Server {
       // Everyone in the house may see who is at the door right after a ring; otherwise only the owner.
       if (role === 'owner' || ringActive(extras, id => ha.get(id))) cam = extras?.doorbell?.camera ?? undefined;
     } else if (deviceId.startsWith('camera.')) {
-      if (role === 'owner' && ha.get(deviceId)) cam = deviceId;
+      if (role === 'owner' && extras?.cameras.includes(deviceId)) cam = deviceId;
     } else {
       const d = store.get().devices.find(x => x.id === deviceId);
       if (d?.type === 'printer' && !(d.audience === 'owner' && role !== 'owner')) cam = appliances.get(d.id)?.parts.camera;
@@ -337,6 +392,34 @@ export function createApp(deps: AppDeps): Server {
       if (!entity) throw new HttpError(404, 'No shopping list.');
       const items = parseItems(await ha.callServiceResponse('todo', 'get_items', { entity_id: entity, status: ['needs_action', 'completed'] }), entity);
       return json(res, 200, { items: [...items.filter(i => !i.done), ...items.filter(i => i.done).slice(-10)] });
+    }
+    if (method === 'GET' && path.startsWith('/api/music/')) {
+      if (!music) throw new HttpError(404, 'Music Assistant is not set up.');
+      if (path === '/api/music/img') {
+        const u = url.searchParams.get('u') ?? '';
+        if (!musicImages.has(u)) throw new HttpError(404, 'No artwork.');
+        return serveRemoteImage(res, u);
+      }
+      if (!musicLimiter.hit(sessions.key(sid))) throw new HttpError(429, 'Easy there, DJ. Try again in a few minutes.');
+      if (path === '/api/music/search') {
+        const q = (url.searchParams.get('q') ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+        if (!q) throw new HttpError(400, 'Type something to search for.');
+        const results = searchResults(await ha.callServiceResponse('music_assistant', 'search', { config_entry_id: music.entry, name: q, media_type: [...MUSIC_TYPES], search_options: { limit: 8 } }, 20_000));
+        rememberImages(Object.values(results).flat());
+        return json(res, 200, { results });
+      }
+      if (path === '/api/music/library') {
+        const kind = url.searchParams.get('kind') ?? 'playlist';
+        if (!(MUSIC_TYPES as readonly string[]).includes(kind)) throw new HttpError(400, 'Unknown kind of music.');
+        const items = libraryItems(await ha.callServiceResponse('music_assistant', 'get_library', {
+          config_entry_id: music.entry, media_type: kind, pagination: { limit: 40 },
+          ...(url.searchParams.get('fav') === '1' ? { favorite: true } : {}),
+          order_by: kind === 'radio' || kind === 'artist' ? 'sort_name' : 'last_played_desc',
+        }, 20_000));
+        rememberImages(items);
+        return json(res, 200, { items });
+      }
+      throw new HttpError(404, 'Not found.');
     }
     if (method === 'GET' && path === '/api/view') {
       if (!sessions.isOwner(sid)) throw new HttpError(403, 'Unlock owner mode first.');
@@ -442,6 +525,12 @@ export function createApp(deps: AppDeps): Server {
           await ha.callService(call.domain, call.service, call.data);
           return json(res, 200, { ok: true });
         }
+        if (device?.type === 'vacuum' && body.action === 'clean_area') {
+          if (!canCleanArea(ha.get(device.entity))) throw new HttpError(400, 'This vacuum can’t clean single rooms.');
+          if (typeof body.value !== 'string' || !haAreas.some(a => a.id === body.value)) throw new HttpError(400, 'That room isn’t known to Home Assistant.');
+          await ha.callService('vacuum', 'clean_area', { entity_id: device.entity, cleaning_area_id: [body.value] });
+          return json(res, 200, { ok: true });
+        }
         if (device?.type === 'dishwasher') throw new HttpError(400, 'The dishwasher is started on the machine itself.');
         if (device?.type === 'printer') {
           const p = appliances.get(device.id);
@@ -454,6 +543,46 @@ export function createApp(deps: AppDeps): Server {
           ? planAction(device, ha.get(device.entity), body.action, body.value)
           : planAction({ id: quick!.id, entity: quick!.entity, type: quick!.entity.startsWith('scene.') ? 'scene' : quick!.entity.startsWith('input_boolean.') ? 'switch' : 'script', name: quick!.name, room: '', audience: quick!.audience }, ha.get(quick!.entity) ?? ({ entity_id: quick!.entity, state: 'off', attributes: {} } as EntityState), body.action, body.value);
         await ha.callService(plan.domain, plan.service, plan.data);
+        return json(res, 200, { ok: true });
+      }
+      case '/api/lighting': {
+        only(body, ['room', 'entity', 'on']);
+        if (!sessions.isOwner(sid)) throw new HttpError(403, 'Unlock owner mode first.');
+        const item = lighting.get(String(body.room))?.find(i => i.entity === body.entity);
+        if (!item || typeof body.on !== 'boolean') throw new HttpError(400, 'That control is not allowed.');
+        await ha.callService(item.kind === 'automation' ? 'automation' : 'switch', body.on ? 'turn_on' : 'turn_off', { entity_id: item.entity });
+        return json(res, 200, { ok: true });
+      }
+      case '/api/music': {
+        only(body, ['player', 'action', 'uri', 'type', 'value']);
+        if (!music) throw new HttpError(404, 'Music Assistant is not set up.');
+        if (!ha.connected) throw new HttpError(503, 'Home Assistant is offline. Try again in a moment.');
+        const player = music.players.find(p => p.entity === body.player);
+        if (!player) throw new HttpError(400, 'That speaker is not known.');
+        if (!musicLimiter.hit(sessions.key(sid))) throw new HttpError(429, 'Easy there, DJ. Try again in a few minutes.');
+        const entity_id = player.entity;
+        const simple: Record<string, string> = { play_pause: 'media_play_pause', next: 'media_next_track', previous: 'media_previous_track', stop: 'media_stop' };
+        if (body.action === 'play' || body.action === 'next_up' || body.action === 'queue' || body.action === 'radio') {
+          if (!isMusicUri(body.uri) || typeof body.type !== 'string' || !(MUSIC_TYPES as readonly string[]).includes(body.type)) throw new HttpError(400, 'That can’t be played.');
+          const enqueue = body.action === 'next_up' ? 'next' : body.action === 'queue' ? 'add' : 'replace';
+          await ha.callService('music_assistant', 'play_media', { entity_id, media_id: body.uri, media_type: body.type, enqueue, ...(body.action === 'radio' ? { radio_mode: true } : {}) });
+        } else if (typeof body.action === 'string' && simple[body.action]) {
+          await ha.callService('media_player', simple[body.action], { entity_id });
+        } else if (body.action === 'volume') {
+          const v = Number(body.value);
+          if (!Number.isFinite(v) || v < 0 || v > 100) throw new HttpError(400, 'Volume goes from 0 to 100.');
+          await ha.callService('media_player', 'volume_set', { entity_id, volume_level: Math.round(v) / 100 });
+        } else if (body.action === 'shuffle') {
+          if (typeof body.value !== 'boolean') throw new HttpError(400, 'That control is not allowed.');
+          await ha.callService('media_player', 'shuffle_set', { entity_id, shuffle: body.value });
+        } else if (body.action === 'repeat') {
+          if (!['off', 'all', 'one'].includes(String(body.value))) throw new HttpError(400, 'That control is not allowed.');
+          await ha.callService('media_player', 'repeat_set', { entity_id, repeat: body.value });
+        } else if (body.action === 'transfer') {
+          const from = music.players.find(p => p.entity === body.value);
+          if (!from || from.entity === entity_id) throw new HttpError(400, 'Pick another speaker to move the music from.');
+          await ha.callService('music_assistant', 'transfer_queue', { entity_id, source_player: from.entity, auto_play: true });
+        } else throw new HttpError(400, 'That control is not allowed.');
         return json(res, 200, { ok: true });
       }
       case '/api/list': {

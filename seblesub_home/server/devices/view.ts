@@ -1,3 +1,4 @@
+import type { MusicPlayer } from './music.ts';
 import type { Audience, Config } from '../config/schema.ts';
 import type { EntityState } from '../ha/client.ts';
 import { toView, type DeviceView } from './adapters.ts';
@@ -8,11 +9,12 @@ import type { HomeExtras } from './extras.ts';
 export interface ViewModel {
   role: Audience;
   connected: boolean;
-  rooms: { id: string; name: string; icon: string; devices: DeviceView[]; climate?: { temp: number | null; humidity: number | null } }[];
+  rooms: { id: string; name: string; icon: string; devices: DeviceView[]; climate?: { temp: number | null; humidity: number | null }; lighting?: { entity: string; kind: 'adaptive' | 'automation'; name: string; on: boolean }[] }[];
   quickActions: { id: string; name: string; icon: string; on?: boolean }[];
   welcome: { en: string; nl: string };
   pup: { enabled: boolean; guestChat: boolean } & PupState;
   home?: HomeExtras;
+  music?: { players: MusicPlayer[] };
 }
 
 const NO_PUP: PupState = { line: null, mood: null, expression: null, avatar: null, guestChatReady: false };

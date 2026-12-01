@@ -168,3 +168,67 @@ test('doorbell snapshot is open to guests right after a ring; other cameras are 
   await until(async () => (await call('GET', '/api/camera/doorbell', s)).status === 200);
   assert.equal((await call('GET', '/api/camera/camera.demo_front_door_doorbell', s)).status, 404);
 });
+
+test('lighting settings: owner sees adaptive lighting and light automations per room and can switch them', async () => {
+  const s = await guest();
+  const unlock = await call('POST', '/api/owner/unlock', { ...s, body: { password: 'correct horse' } });
+  assert.equal(unlock.status, 200, unlock.text);
+  let living: { lighting?: { entity: string; kind: string; name: string; on: boolean }[] } | undefined;
+  await until(async () => { const v = JSON.parse((await call('GET', '/api/view', s)).text); living = v.rooms.find((r: { id: string }) => r.id === 'living'); return !!living?.lighting; });
+  assert.deepEqual(living!.lighting!.map(i => [i.kind, i.name]), [
+    ['adaptive', 'Adaptive lighting (Living room)'], ['adaptive', 'Adapt brightness (Living room)'], ['adaptive', 'Sleep mode (Living room)'],
+    ['automation', 'Living room - lights on with motion'], ['automation', 'Movie - dim the spots'],
+  ]);
+  assert.equal((await call('POST', '/api/lighting', { ...s, body: { room: 'living', entity: 'automation.demo_movie_dim', on: true } })).status, 200);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'automation', service: 'turn_on', data: { entity_id: 'automation.demo_movie_dim' } });
+  assert.equal((await call('POST', '/api/lighting', { ...s, body: { room: 'living', entity: 'automation.demo_guest_motion_lights', on: false } })).status, 400, 'not one of this room');
+  const g = await guest();
+  assert.equal((await call('POST', '/api/lighting', { ...g, body: { room: 'living', entity: 'automation.demo_movie_dim', on: false } })).status, 403);
+});
+
+test('cameras: the owner sees every house camera; guests get none', async () => {
+  const s = await guest();
+  await call('POST', '/api/owner/unlock', { ...s, body: { password: 'correct horse' } });
+  let cams: { id: string; name: string }[] = [];
+  await until(async () => { cams = JSON.parse((await call('GET', '/api/view', s)).text).home.cameras ?? []; return cams.length > 0; });
+  assert.deepEqual(cams.map(c => c.name).sort(), ['Backyard', 'Front door']);
+  assert.equal((await call('GET', '/api/camera/camera.demo_backyard', s)).status, 200);
+  assert.equal((await call('GET', '/api/camera/camera.demo_printer_camera', s)).status, 404, 'printer camera only through the printer');
+  const g = await guest();
+  assert.equal((await call('GET', '/api/camera/camera.demo_backyard', g)).status, 404);
+});
+
+test('robot vacuum cleans one Home Assistant area at a time', async () => {
+  const s = await guest();
+  await call('POST', '/api/owner/unlock', { ...s, body: { password: 'correct horse' } });
+  let robot: { attrs: Record<string, unknown> } | undefined;
+  await until(async () => { robot = (JSON.parse((await call('GET', '/api/view', s)).text).rooms ?? []).flatMap((r: { devices: unknown[] }) => r.devices).find((d: { id: string }) => d.id === 'robot'); return Array.isArray(robot?.attrs.areaIds); });
+  assert.equal((robot!.attrs.areaNames as string[])[0], 'Living room', 'app rooms come first');
+  const ok = await call('POST', '/api/action', { ...s, body: { device: 'robot', action: 'clean_area', value: 'kitchen' } });
+  assert.equal(ok.status, 200, ok.text);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'vacuum', service: 'clean_area', data: { entity_id: 'vacuum.demo_robot', cleaning_area_id: ['kitchen'] } });
+  assert.equal((await call('POST', '/api/action', { ...s, body: { device: 'robot', action: 'clean_area', value: 'garage' } })).status, 400);
+});
+
+test('music: Music Assistant players, search, library and playing on a speaker', async () => {
+  const s = await guest();
+  await call('POST', '/api/owner/unlock', { ...s, body: { password: 'correct horse' } });
+  let players: { id: string; name: string; state: string }[] = [];
+  await until(async () => { players = JSON.parse((await call('GET', '/api/view', s)).text).music?.players ?? []; return players.length > 0; });
+  assert.equal(players[0].id, 'media_player.demo_ma_kitchen', 'playing first');
+  assert.equal(players[0].name, 'Kitchen speaker', 'MA "+" suffix dropped');
+  const g = await guest();
+  const found = JSON.parse((await call('GET', '/api/music/search?q=daft', g)).text).results;
+  assert.deepEqual(found.albums.map((a: { name: string }) => a.name), ['Random Access Memories', 'Discovery']);
+  assert.equal(found.tracks[0].sub, 'Daft Punk · Discovery');
+  const lib = JSON.parse((await call('GET', '/api/music/library?kind=playlist', g)).text).items;
+  assert.equal(lib.length, 6);
+  const play = await call('POST', '/api/music', { ...g, body: { player: 'media_player.demo_ma_living', action: 'play', uri: lib[0].uri, type: 'playlist' } });
+  assert.equal(play.status, 200, play.text);
+  assert.deepEqual(ha.calls.at(-1), { domain: 'music_assistant', service: 'play_media', data: { entity_id: 'media_player.demo_ma_living', media_id: 'library://playlist/lazy-sunday-morning', media_type: 'playlist', enqueue: 'replace' } });
+  assert.equal((await call('POST', '/api/music', { ...g, body: { player: 'media_player.demo_tv', action: 'play_pause' } })).status, 400, 'only MA players');
+  assert.equal((await call('POST', '/api/music', { ...g, body: { player: 'media_player.demo_ma_living', action: 'play', uri: 'javascript:alert(1)', type: 'track' } })).status, 400);
+  await call('POST', '/api/music', { ...g, body: { player: 'media_player.demo_ma_living', action: 'transfer', value: 'media_player.demo_ma_kitchen' } });
+  assert.deepEqual(ha.calls.at(-1), { domain: 'music_assistant', service: 'transfer_queue', data: { entity_id: 'media_player.demo_ma_living', source_player: 'media_player.demo_ma_kitchen', auto_play: true } });
+  assert.equal((await call('GET', '/api/music/img?u=' + encodeURIComponent('https://evil.example/x.png'), g)).status, 404, 'only artwork MA gave us');
+});

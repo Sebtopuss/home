@@ -2,7 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { DeviceView } from '../types.ts';
 import { Icon, TYPE_ICON } from '../icons.tsx';
 import { Sheet, Toggle, Range, IconButton, useAct, useOptimistic } from '../ui.tsx';
-import { openDevice, findDevice, view } from '../store.ts';
+import { openDevice, findDevice, view, say } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Art, Progress, nowPlaying } from './Media.tsx';
 import { cap, readingText, isOn, consoleStatus } from './DeviceCard.tsx';
@@ -408,6 +408,8 @@ function VacuumDetail({ d }: { d: DeviceView }) {
   const bat = n(d.attrs.battery);
   const speeds = list(d.attrs.fanSpeeds);
   const [speed, setSpeed] = useOptimistic(s(d.attrs.fanSpeed));
+  const areaIds = list(d.attrs.areaIds), areaNames = list(d.attrs.areaNames);
+  const [picked, setPicked] = useState<string | null>(null);
   return (
     <>
       <div class="stats">
@@ -424,6 +426,12 @@ function VacuumDetail({ d }: { d: DeviceView }) {
         <>
           <h3 class="sheet-sub">{t('Suction')}</h3>
           <div class="chips">{speeds.map(x => <button type="button" class="chip" aria-pressed={speed === x} onClick={() => { setSpeed(x); void act('fan_speed', x); }}>{cap(x)}</button>)}</div>
+        </>
+      )}
+      {areaIds.length > 0 && (
+        <>
+          <h3 class="sheet-sub">{t('Clean one room')}</h3>
+          <div class="chips">{areaIds.map((id, i) => <button type="button" class="chip" aria-pressed={picked === id} disabled={busy} onClick={() => { buzz(); setPicked(id); void act('clean_area', id).then(ok => { if (ok) say(`${t('Cleaning')} ${areaNames[i] ?? id}`); else setPicked(null); }); }}>{areaNames[i] ?? id}</button>)}</div>
         </>
       )}
     </>

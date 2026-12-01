@@ -5,7 +5,7 @@ import { t, lang, setLang } from '../i18n.ts';
 import { theme, applyTheme, say, errorText } from '../store.ts';
 import { roomSummary, greeting } from '../summary.ts';
 import { PupAvatar } from '../components/PupAvatar.tsx';
-import { DoorbellBanner, Notices, ShoppingCard } from '../components/HomeExtras.tsx';
+import { DoorbellBanner, Notices, ShoppingCard, Cameras } from '../components/HomeExtras.tsx';
 import { Art, nowPlaying } from '../components/Media.tsx';
 import { ovenStatus, dishwasherStatus, printerStatus, alarmStatus } from '../components/Details.tsx';
 import { isOn, cap } from '../components/DeviceCard.tsx';
@@ -133,6 +133,8 @@ export function Home({ v }: { v: ViewModel }) {
           </div>
         )}
       </section>
+
+      {v.home && <Cameras home={v.home} />}
 
       <OwnerSheet open={owner} onClose={() => setOwner(false)} />
     </main>

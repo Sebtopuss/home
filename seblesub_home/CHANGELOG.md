@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.0-beta.9
+
+- Music tab, rebuilt on Music Assistant: pick a speaker, see what's playing with big artwork,
+  play/pause, skip, shuffle, repeat and volume. Search songs, artists, albums, playlists and radio,
+  or browse your library. Tap to play, or use + for play next, add to queue and start radio.
+  Music playing on another speaker can be moved to the one you picked.
+- Lighting settings per room (owner): a lamp button in the room header lists adaptive lighting
+  switches and the automations that control that room's lights, each with an on/off toggle.
+- Cameras (owner): every house camera on Home, with a bigger live view on tap.
+- Robot vacuum: "Clean one room" chips send it to a single Home Assistant area.
+
 ## 1.0.0-beta.8
 
 - Oven: works exactly like the "new dash AI" dashboard when its scripts exist. That means quick

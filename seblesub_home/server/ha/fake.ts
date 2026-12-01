@@ -68,13 +68,21 @@ function applyService(states: Map<string, EntityState>, domain: string, service:
       if (service === 'media_play_pause') next.state = s.state === 'playing' ? 'paused' : 'playing';
       if (service === 'select_source') next.attributes.source = data.source;
     }
+    if (domain === 'music_assistant' && service === 'play_media') {
+      const name = String(data.media_id ?? '').split('/').pop()!.replace(/-/g, ' ');
+      Object.assign(next.attributes, { media_title: name.charAt(0).toUpperCase() + name.slice(1), media_artist: null, media_album_name: null, entity_picture: null, media_duration: null });
+      next.state = 'playing';
+    }
+    if (domain === 'media_player' && service === 'shuffle_set') next.attributes.shuffle = data.shuffle;
+    if (domain === 'media_player' && service === 'repeat_set') next.attributes.repeat = data.repeat;
+    if (domain === 'media_player' && service === 'media_stop') next.state = 'idle';
     if (domain === 'vacuum') next.state = service === 'start' ? 'cleaning' : service === 'pause' ? 'paused' : service === 'return_to_base' ? 'returning' : s.state;
     states.set(id, next); changed.push(next);
   }
   return changed;
 }
 
-export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; deviceMacs?: Record<string, string[]>; entityPlatforms?: Record<string, string>; todos?: Record<string, { uid: string; summary: string; status: string }[]>; responders?: Record<string, (data: Record<string, unknown>) => unknown>; token?: string } = {}): Promise<FakeHa> {
+export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeArea[]; entityAreas?: Record<string, string>; entityDevices?: Record<string, string>; deviceMacs?: Record<string, string[]>; entityPlatforms?: Record<string, string>; entityConfigEntries?: Record<string, string>; related?: Record<string, Record<string, string[]>>; todos?: Record<string, { uid: string; summary: string; status: string }[]>; responders?: Record<string, (data: Record<string, unknown>) => unknown>; token?: string } = {}): Promise<FakeHa> {
   const states = new Map(initial.map(s => [s.entity_id, structuredClone(s)]));
   const sockets = new Set<Duplex>();
   const subs = new Map<Duplex, { id: number; ids: Set<string> }[]>();
@@ -160,8 +168,9 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
           case 'get_states': ok([...states.values()]); break;
           case 'config/area_registry/list': ok(opts.areas ?? []); break;
           case 'config/device_registry/list': ok(Object.entries(opts.deviceMacs ?? {}).map(([id, macs]) => ({ id, area_id: null, name: id, name_by_user: null, connections: macs.map(m => ['mac', m]) }))); break;
+          case 'search/related': ok(opts.related?.[String(m.item_id)] ?? {}); break;
           case 'config/entity_registry/list':
-            ok([...states.keys()].map(entity_id => ({ entity_id, name: null, original_name: null, platform: opts.entityPlatforms?.[entity_id] ?? null, device_id: opts.entityDevices?.[entity_id] ?? null, area_id: opts.entityAreas?.[entity_id] ?? null, disabled_by: null, hidden_by: null })));
+            ok([...states.keys()].map(entity_id => ({ entity_id, name: null, original_name: null, platform: opts.entityPlatforms?.[entity_id] ?? null, config_entry_id: opts.entityConfigEntries?.[entity_id] ?? null, device_id: opts.entityDevices?.[entity_id] ?? null, area_id: opts.entityAreas?.[entity_id] ?? null, disabled_by: null, hidden_by: null })));
             break;
           case 'ping': send({ id: m.id, type: 'pong' }); break;
           default: send({ id: m.id, type: 'result', success: false, error: { code: 'unknown_command', message: m.type } });

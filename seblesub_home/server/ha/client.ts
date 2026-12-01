@@ -3,7 +3,7 @@
  * Subscribes only to the entities in the settings and keeps a cache of their state.
  */
 export interface EntityState { entity_id: string; state: string; attributes: Record<string, unknown> }
-export interface EntityInfo { entity_id: string; name: string; area: string | null; domain: string; device_id?: string | null; macs?: string[]; device_class?: string | null; unit?: string | null; platform?: string | null }
+export interface EntityInfo { entity_id: string; name: string; area: string | null; domain: string; device_id?: string | null; macs?: string[]; device_class?: string | null; unit?: string | null; platform?: string | null; area_id?: string | null; config_entry_id?: string | null }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; timer: NodeJS.Timeout };
 
@@ -59,6 +59,14 @@ export class HaClient extends EventTarget {
     }
   }
 
+  /** What refers to an entity (automations, scripts, scenes …), from HA's own search. */
+  async related(entityId: string): Promise<Record<string, string[]>> {
+    const r = await this.request({ type: 'search/related', item_type: 'entity', item_id: entityId }) as Record<string, unknown> | null;
+    const out: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(r ?? {})) if (Array.isArray(v)) out[k] = v.filter((x): x is string => typeof x === 'string');
+    return out;
+  }
+
   /** A service call that returns data (todo.get_items, music_assistant.search …). */
   async callServiceResponse(domain: string, service: string, data: Record<string, unknown>, timeoutMs = 10_000): Promise<unknown> {
     const { entity_id, ...serviceData } = data;
@@ -85,7 +93,7 @@ export class HaClient extends EventTarget {
       this.request({ type: 'config/area_registry/list' }),
       this.request({ type: 'get_states' }),
     ]) as [
-      { entity_id: string; name: string | null; original_name: string | null; platform?: string | null; device_id: string | null; area_id: string | null; disabled_by: string | null; hidden_by: string | null }[],
+      { entity_id: string; name: string | null; original_name: string | null; platform?: string | null; config_entry_id?: string | null; device_id: string | null; area_id: string | null; disabled_by: string | null; hidden_by: string | null }[],
       { id: string; area_id: string | null; name_by_user: string | null; name: string | null; connections?: [string, string][] }[],
       { area_id: string; name: string }[],
       EntityState[],
@@ -100,7 +108,7 @@ export class HaClient extends EventTarget {
     const rows: EntityInfo[] = entities.filter(e => !e.disabled_by).map(e => {
       const areaId = e.area_id ?? (e.device_id ? deviceArea.get(e.device_id) ?? null : null);
       const macs = e.device_id ? deviceMacs.get(e.device_id) ?? [] : [];
-      return { entity_id: e.entity_id, name: friendly.get(e.entity_id) ?? e.name ?? e.original_name ?? e.entity_id, area: areaId ? areaName.get(areaId) ?? null : null, domain: e.entity_id.split('.')[0], device_id: e.device_id, ...(e.platform ? { platform: e.platform } : {}), ...(macs.length ? { macs } : {}), ...extra(e.entity_id) };
+      return { entity_id: e.entity_id, name: friendly.get(e.entity_id) ?? e.name ?? e.original_name ?? e.entity_id, area: areaId ? areaName.get(areaId) ?? null : null, ...(areaId ? { area_id: areaId } : {}), domain: e.entity_id.split('.')[0], device_id: e.device_id, ...(e.platform ? { platform: e.platform } : {}), ...(e.config_entry_id ? { config_entry_id: e.config_entry_id } : {}), ...(macs.length ? { macs } : {}), ...extra(e.entity_id) };
     });
     for (const s of states) if (!registered.has(s.entity_id)) rows.push({ entity_id: s.entity_id, name: friendly.get(s.entity_id) ?? s.entity_id, area: null, domain: s.entity_id.split('.')[0], ...extra(s.entity_id) });
     return rows.sort((a, b) => a.entity_id.localeCompare(b.entity_id));
