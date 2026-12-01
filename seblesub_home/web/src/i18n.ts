@@ -7,6 +7,13 @@ export const lang = signal<Lang>(guess);
 export function setLang(l: Lang) { lang.value = l; localStorage.setItem('sh-lang', l); document.documentElement.lang = l; }
 
 const nl: Record<string, string> = {
+  'Sleep mode': 'Slaapstand',
+  'Motion lights stay off until the alarm.': 'Bewegingslampen blijven uit tot de wekker.',
+  'Motion lights work as usual tonight.': 'Bewegingslampen werken vannacht gewoon.',
+  'At the alarm, the lights in this room fade on like a sunrise over 15 minutes.': 'Bij de wekker gaan de lampen in deze kamer in 15 minuten langzaam aan, als een zonsopgang.',
+  'End sleep mode': 'Slaapstand uit',
+  'ends': 'tot',
+  'Only sleep mode, no alarm': 'Alleen slaapstand, geen wekker',
   'Switch to light': 'Licht thema',
   'Switch to dark': 'Donker thema',
   'Speakers and TVs': 'Speakers en tv’s',

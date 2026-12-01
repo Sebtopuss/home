@@ -12,7 +12,7 @@ export interface LightingItem { entity: string; kind: 'adaptive' | 'automation' 
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 /** Adaptive Lighting zones that are usually named after a floor rather than a room. */
-const FLOOR: Record<string, string[]> = { 'living room': ['downstairs'], kitchen: ['downstairs'], 'dining room': ['downstairs'], downstairs: ['downstairs'], hallway: ['upstairs hallway', 'hallway'] };
+const FLOOR: Record<string, string[]> = { 'living room': ['downstairs'], kitchen: ['downstairs'], 'dining room': ['downstairs'], downstairs: ['downstairs'], hallway: ['downstairs', 'hallway'], '2nd floor hallway': ['upstairs hallway'], 'upstairs hallway': ['upstairs hallway'] };
 
 export function adaptiveFor(room: Room, rows: EntityInfo[]): string[] {
   const names = [...roomArea(room), ...(FLOOR[norm(room.name)] ?? []), ...(FLOOR[norm(room.id)] ?? [])];

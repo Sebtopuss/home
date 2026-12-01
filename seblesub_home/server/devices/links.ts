@@ -232,3 +232,46 @@ export function planConsole(p: ConsoleParts, action: string, value: unknown): Se
   }
   throw new ActionError(400, 'That control is not allowed.');
 }
+
+// ── Android TV (androidtv_remote) ──────────────────────────────────────────────────────────────
+/**
+ * Android / Google TVs have no webOS buttons and no source list. Their remote entity takes key
+ * names, and opens apps by package name. Apps can't be listed, so a set of common ones is offered.
+ */
+export const ANDROID_KEYS: Record<string, string> = {
+  UP: 'DPAD_UP', DOWN: 'DPAD_DOWN', LEFT: 'DPAD_LEFT', RIGHT: 'DPAD_RIGHT', ENTER: 'DPAD_CENTER', BACK: 'BACK', HOME: 'HOME',
+  MENU: 'MENU', INFO: 'INFO', EXIT: 'BACK', CHANNELUP: 'CHANNEL_UP', CHANNELDOWN: 'CHANNEL_DOWN',
+};
+export const ANDROID_APPS: [string, string][] = [
+  ['YouTube', 'com.google.android.youtube.tv'], ['Netflix', 'com.netflix.ninja'], ['Prime Video', 'com.amazon.amazonvideo.livingroom'],
+  ['Disney+', 'com.disney.disneyplus'], ['Stremio', 'com.stremio.one'], ['Plex', 'com.plexapp.android'], ['Spotify', 'com.spotify.tv.android'],
+  ['Pup', 'ai.pup.ambient'],
+];
+export const ANDROID_INPUTS: [string, string][] = [['HDMI 1', 'TV_INPUT_HDMI_1'], ['HDMI 2', 'TV_INPUT_HDMI_2'], ['HDMI 3', 'TV_INPUT_HDMI_3'], ['Inputs menu', 'TV_INPUT']];
+
+export function resolveAndroidRemote(entity: string, rows: EntityInfo[]): string | null {
+  const me = rows.find(r => r.entity_id === entity);
+  if (me?.platform !== 'androidtv_remote' || !me.device_id) return null;
+  return rows.find(r => r.domain === 'remote' && r.device_id === me.device_id)?.entity_id ?? null;
+}
+
+/** A package name like "com.netflix.ninja" becomes "Netflix"; unknown ones read as their last word. */
+export function androidAppName(id: string | null): string | null {
+  if (!id) return null;
+  const known = ANDROID_APPS.find(([, pkg]) => pkg === id);
+  if (known) return known[0];
+  if (!/^[a-z0-9_]+(\.[a-z0-9_]+)+$/i.test(id)) return id;
+  const last = id.split('.').filter(p => !/^(com|tv|android|app|ai|google|livingroom|ninja|one)$/i.test(p)).pop() ?? id;
+  return last.charAt(0).toUpperCase() + last.slice(1);
+}
+
+export function planAndroid(remote: string, action: string, value: unknown): { domain: string; service: string; data: Record<string, unknown> } {
+  if (action === 'button' && typeof value === 'string' && ANDROID_KEYS[value]) return { domain: 'remote', service: 'send_command', data: { entity_id: remote, command: ANDROID_KEYS[value] } };
+  if (action === 'source' && typeof value === 'string') {
+    const app = ANDROID_APPS.find(([label]) => label === value);
+    if (app) return { domain: 'remote', service: 'turn_on', data: { entity_id: remote, activity: app[1] } };
+    const input = ANDROID_INPUTS.find(([label]) => label === value);
+    if (input) return { domain: 'remote', service: 'send_command', data: { entity_id: remote, command: input[1] } };
+  }
+  throw new ActionError(400, 'That app or input is not available on this TV.');
+}

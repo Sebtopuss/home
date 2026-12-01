@@ -747,17 +747,29 @@ export function alarmStatus(d: DeviceView) {
 function AlarmDetail({ d }: { d: DeviceView }) {
   const { act, busy } = useAct(d.id);
   const until = n(d.attrs.until);
+  const sleeping = d.attrs.sleep === true;
+  const sleepUntil = n(d.attrs.sleepUntil);
   const [time, setTime] = useState(until ? new Date(until).toTimeString().slice(0, 5) : '08:00');
   const [editing, setEditing] = useState(!until);
+  const [sleep, setSleep] = useOptimistic(sleeping || !until);
   useEffect(() => { setEditing(!until); }, [until]);
   const at = nextAt(time);
   const lights = n(d.attrs.lights) ?? 0;
+  const fadeHint = lights ? t('At the alarm, the lights in this room fade on like a sunrise over 15 minutes.') : '';
+  const sleepRow = (on: boolean, flip: (v: boolean) => void, sub: string) => (
+    <div class="sleep-row">
+      <Icon name="moon" size={22} />
+      <span><b>{t('Sleep mode')}</b><small>{sub}</small></span>
+      <Toggle on={on} label={t('Sleep mode')} onFlip={flip} />
+    </div>
+  );
   return (
     <>
       {until && !editing ? (
         <>
           <div class="alarm-face lit"><small>{t('Wake-up at')}</small><b>{hhmm(until)}</b><span>{dayWord(until)}</span></div>
-          <p class="hint">{t('Motion lights stay off until then.')} {lights ? t('Then the lights in this room slowly turn on.') : ''}</p>
+          {sleepRow(sleeping, v => { setSleep(v); void act('sleep', v); }, sleeping ? t('Motion lights stay off until the alarm.') : t('Motion lights work as usual tonight.'))}
+          <p class="hint">{fadeHint}</p>
           <div class="row-btns">
             <button type="button" class="pill" onClick={() => setEditing(true)}><Icon name="alarm" size={18} />{t('Change')}</button>
             <button type="button" class="pill danger" disabled={busy} onClick={() => void act('cancel')}><Icon name="close" size={18} />{t('Turn off alarm')}</button>
@@ -771,11 +783,19 @@ function AlarmDetail({ d }: { d: DeviceView }) {
             <span>{dayWord(at)}</span>
           </label>
           <div class="chips">{['07:00', '07:30', '08:00', '08:30', '09:00', '10:00'].map(x => <button type="button" class="chip" aria-pressed={x === time} onClick={() => setTime(x)}>{x}</button>)}</div>
-          <p class="hint">{t('Motion lights stay off until then.')} {lights ? t('Then the lights in this room slowly turn on.') : ''}</p>
+          {sleepRow(sleep, setSleep, sleep ? t('Motion lights stay off until the alarm.') : t('Motion lights work as usual tonight.'))}
+          <p class="hint">{fadeHint}</p>
           <div class="row-btns">
             {until && <button type="button" class="pill" onClick={() => setEditing(false)}>{t('Cancel')}</button>}
-            <button type="button" class="pill primary wide" disabled={busy} onClick={async () => { buzz(); if (await act('set', at)) setEditing(false); }}><Icon name="alarm" size={18} />{t('Set alarm for')} {time}</button>
+            <button type="button" class="pill primary wide" disabled={busy} onClick={async () => { buzz(); if (await act('set', { at, sleep })) setEditing(false); }}><Icon name="alarm" size={18} />{t('Set alarm for')} {time}</button>
           </div>
+          {!until && (
+            <div class="sleep-alone">
+              {sleeping
+                ? <button type="button" class="pill wide" disabled={busy} onClick={() => void act('sleep', false)}><Icon name="sun" size={18} />{t('End sleep mode')}{sleepUntil ? ` (${t('ends')} ${hhmm(sleepUntil)})` : ''}</button>
+                : <button type="button" class="link-btn" disabled={busy} onClick={() => void act('sleep', true)}><Icon name="moon" size={16} />{t('Only sleep mode, no alarm')}</button>}
+            </div>
+          )}
         </>
       )}
     </>

@@ -30,7 +30,7 @@ export function buildView(config: Config, get: (id: string) => EntityState | und
     role,
     connected,
     rooms,
-    quickActions: config.quickActions.filter(q => visible(q.audience)).map(q => ({ id: q.id, name: q.name, icon: q.icon, ...(q.entity.startsWith('input_boolean.') ? { on: get(q.entity)?.state === 'on' } : {}) })),
+    quickActions: config.quickActions.filter((q, i, all) => visible(q.audience) && all.findIndex(x => x.entity === q.entity && visible(x.audience)) === i).map(q => ({ id: q.id, name: q.name, icon: q.icon, ...(q.entity.startsWith('input_boolean.') ? { on: get(q.entity)?.state === 'on' } : {}) })),
     welcome: config.welcome,
     pup: { ...config.pup, ...pup },
   };

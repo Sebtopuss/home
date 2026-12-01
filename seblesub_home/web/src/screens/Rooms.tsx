@@ -89,24 +89,37 @@ export function Room({ v, id }: { v: ViewModel; id: string }) {
   const room = v.rooms.find(r => r.id === id);
   if (!room) return <main class="screen"><a class="back" href="#/rooms"><Icon name="back" size={18} />{t('Rooms')}</a><p class="empty">{t('Nothing to show yet.')}</p></main>;
   const sum = roomSummary(room.devices);
+  const online = room.devices.filter(d => d.available), offline = room.devices.filter(d => !d.available);
   return (
     <main class="screen">
       <a class="back" href="#/rooms"><Icon name="back" size={18} />{t('Rooms')}</a>
       <div class="room-head">
-        <div><h1 class="hi">{room.name}</h1><p class="sub">{sum.text}</p>{room.climate && <ClimateLine c={room.climate} />}
-          {room.lighting && room.lighting.length > 0 && <LightingSettings room={room.id} items={room.lighting} />}</div>
+        <div><h1 class="hi">{room.name}</h1><p class="sub">{sum.text}</p></div>
         <LightsOff devices={room.devices} />
       </div>
+      {(room.climate || (room.lighting && room.lighting.length > 0)) && (
+        <div class="room-meta">
+          {room.climate && <ClimateLine c={room.climate} />}
+          {room.lighting && room.lighting.length > 0 && <LightingSettings room={room.id} items={room.lighting} />}
+        </div>
+      )}
       {GROUPS.map(([label, types]) => {
-        const ds = room.devices.filter(d => types.includes(d.type));
+        const ds = online.filter(d => types.includes(d.type));
         if (!ds.length) return null;
         return (
           <section key={label}>
-            {room.devices.length > 3 && <h2 class="section-h">{t(label)}</h2>}
+            {online.length > 3 && <h2 class="section-h">{t(label)}</h2>}
             <div class="list">{ds.map(d => <DeviceCard key={d.id} d={d} />)}</div>
           </section>
         );
       })}
+      {online.length === 0 && <p class="empty">{t('Everything in this room is offline right now.')}</p>}
+      {offline.length > 0 && (
+        <details class="offline">
+          <summary><Icon name="wifi" size={16} />{t('Offline')} ({offline.length})<Icon name="down" size={16} /></summary>
+          <ul>{offline.map(d => <li><span>{d.name}</span><small>{t('Home Assistant can’t reach it')}</small></li>)}</ul>
+        </details>
+      )}
     </main>
   );
 }

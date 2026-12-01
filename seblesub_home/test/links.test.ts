@@ -84,3 +84,18 @@ test('Xbox: remote and storage from the console device, gamer status from the ac
   assert.throws(() => planConsole(p, 'button', 'PowerOff'), /not allowed/);
   assert.throws(() => planConsole({ ...p, remote: null }, 'button', 'A'), /not available/);
 });
+
+test('Android TV: buttons and apps go through its remote; package names read as app names', async () => {
+  const { resolveAndroidRemote, planAndroid, androidAppName } = await import('../server/devices/links.ts');
+  const rows = [
+    { entity_id: 'media_player.bed_tv', name: 'TV', area: null, domain: 'media_player', device_id: 'd1', platform: 'androidtv_remote' },
+    { entity_id: 'remote.bed_tv', name: 'TV', area: null, domain: 'remote', device_id: 'd1', platform: 'androidtv_remote' },
+  ];
+  assert.equal(resolveAndroidRemote('media_player.bed_tv', rows), 'remote.bed_tv');
+  assert.deepEqual(planAndroid('remote.bed_tv', 'button', 'ENTER'), { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.bed_tv', command: 'DPAD_CENTER' } });
+  assert.deepEqual(planAndroid('remote.bed_tv', 'source', 'Netflix'), { domain: 'remote', service: 'turn_on', data: { entity_id: 'remote.bed_tv', activity: 'com.netflix.ninja' } });
+  assert.deepEqual(planAndroid('remote.bed_tv', 'source', 'HDMI 2'), { domain: 'remote', service: 'send_command', data: { entity_id: 'remote.bed_tv', command: 'TV_INPUT_HDMI_2' } });
+  assert.throws(() => planAndroid('remote.bed_tv', 'source', 'Rm -rf'));
+  assert.equal(androidAppName('ai.pup.ambient'), 'Pup');
+  assert.equal(androidAppName('com.example.coolplayer'), 'Coolplayer');
+});

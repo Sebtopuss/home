@@ -14,7 +14,7 @@ import { join, normalize, extname, sep } from 'node:path';
 import { Alarms, wakeCalls } from '../devices/alarm.ts';
 import { adaptiveFor, lightingItems, lightingView, type LightingItem } from '../devices/lighting.ts';
 import { resolveExtras, extrasEntities, homeExtras, ringActive, cameraList, parseItems, type Extras } from '../devices/extras.ts';
-import { resolveTvLink, tvLinkAttrs, resolvePc, resolveConsole, consoleAttrs, planConsole, type ConsoleParts, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
+import { resolveAndroidRemote, androidAppName, planAndroid, ANDROID_APPS, ANDROID_INPUTS, resolveTvLink, tvLinkAttrs, resolvePc, resolveConsole, consoleAttrs, planConsole, type ConsoleParts, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
 import type { DeviceView } from '../devices/adapters.ts';
 import { buildView, type PupState } from '../devices/view.ts';
 import { areasOf, canCleanArea } from '../devices/areas.ts';
@@ -74,6 +74,7 @@ export function createApp(deps: AppDeps): Server {
   let tvLinks = new Map<string, TvLink>();
   let pcs = new Map<string, PcParts>();
   let consoles = new Map<string, ConsoleParts>();
+  let androidTvs = new Map<string, string>();
   let climates = new Map<string, RoomClimate>();
   let climateLog = '';
   let extras: Extras | null = null;
@@ -92,9 +93,9 @@ export function createApp(deps: AppDeps): Server {
     if (!ha.connected) return;
     try {
       const rows = await ha.listEntities();
-      const nextTv = new Map<string, TvLink>(), nextPc = new Map<string, PcParts>(), nextConsole = new Map<string, ConsoleParts>(), nextClimate = new Map<string, RoomClimate>();
+      const nextAndroid = new Map<string, string>(), nextTv = new Map<string, TvLink>(), nextPc = new Map<string, PcParts>(), nextConsole = new Map<string, ConsoleParts>(), nextClimate = new Map<string, RoomClimate>();
       for (const d of config.devices) {
-        if (d.type === 'tv') { const l = resolveTvLink(d.entity, rows); if (l) nextTv.set(d.id, l); }
+        if (d.type === 'tv') { const l = resolveTvLink(d.entity, rows); if (l) nextTv.set(d.id, l); const r = resolveAndroidRemote(d.entity, rows); if (r) nextAndroid.set(d.id, r); }
         if (d.type === 'pc') nextPc.set(d.id, resolvePc(d.entity, rows));
         if (d.type === 'console') nextConsole.set(d.id, resolveConsole(d.entity, rows));
       }
@@ -118,7 +119,7 @@ export function createApp(deps: AppDeps): Server {
       lighting = nextLighting;
       haAreas = areasOf(rows, config.rooms.map(r => r.name));
       music = resolveMusic(rows);
-      tvLinks = nextTv; pcs = nextPc; consoles = nextConsole; extras = resolveExtras(rows); climates = nextClimate;
+      tvLinks = nextTv; androidTvs = nextAndroid; pcs = nextPc; consoles = nextConsole; extras = resolveExtras(rows); climates = nextClimate;
       const log = config.rooms.map(r => `${r.id}: ${climates.get(r.id)?.temp ?? '–'} / ${climates.get(r.id)?.humidity ?? '–'}`).join('; ');
       if (log !== climateLog) { climateLog = log; console.log(`Room climate sensors: ${log}`); }
       const nextOvens = new Map<string, OvenParts>();
@@ -183,6 +184,11 @@ export function createApp(deps: AppDeps): Server {
   const roleOf = (sid: string): Audience => (sessions.isOwner(sid) ? 'owner' : 'guest');
   const extraFor = (d: Config['devices'][number], v: DeviceView): DeviceView | undefined => {
     const get = (id: string) => ha.get(id);
+    if (d.type === 'tv' && androidTvs.has(d.id)) {
+      if (!v.available) return undefined;
+      const app = androidAppName(typeof ha.get(d.entity)?.attributes.app_id === 'string' ? ha.get(d.entity)!.attributes.app_id as string : null);
+      return { ...v, attrs: { ...v.attrs, app, source: app, sources: [...ANDROID_APPS.map(a => a[0]), ...ANDROID_INPUTS.map(i => i[0])], android: true } };
+    }
     if (d.type === 'tv') {
       const l = tvLinks.get(d.id);
       if (!l) return undefined;
@@ -501,11 +507,21 @@ export function createApp(deps: AppDeps): Server {
           return json(res, 200, { ok: true });
         }
         if (device?.type === 'alarm') {
+          const autoOn = ha.get(device.entity)?.state === 'on';
+          const setValue = body.value as { at?: unknown; sleep?: unknown } | number;
           const calls = body.action === 'set'
-            ? alarms.set(device.id, device.entity, ha.get(device.entity)?.state === 'on', body.value)
+            ? (typeof setValue === 'object' && setValue !== null
+              ? alarms.set(device.id, device.entity, autoOn, setValue.at, Date.now(), setValue.sleep !== false)
+              : alarms.set(device.id, device.entity, autoOn, body.value))
+            : body.action === 'sleep' ? alarms.sleep(device.id, device.entity, autoOn, body.value)
             : body.action === 'cancel' && (body.value === undefined || body.value === null) ? alarms.cancel(device.id, device.entity) : (() => { throw new HttpError(400, 'That control is not allowed.'); })();
           for (const c of calls) await ha.callService(c.domain, c.service, c.data);
           schedulePush();
+          return json(res, 200, { ok: true });
+        }
+        if (device?.type === 'tv' && androidTvs.has(device.id) && (body.action === 'button' || body.action === 'source')) {
+          const call = planAndroid(androidTvs.get(device.id)!, body.action, body.value);
+          await ha.callService(call.domain, call.service, call.data);
           return json(res, 200, { ok: true });
         }
         if (device?.type === 'tv' && body.action === 'power') {

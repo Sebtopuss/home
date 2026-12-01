@@ -194,3 +194,31 @@ test('import file can rename an existing room once', () => {
   writeFileSync(imp, JSON.stringify(c));
   assert.equal(new ConfigStore(join(dir, 'data'), imp, () => {}).get().rooms.find(r => r.id === 'washroom')!.name, 'Bathroom');
 });
+
+test('import file can move an existing device to another room once', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sh-move-'));
+  const imp = join(dir, 'import.json');
+  const c = base();
+  writeFileSync(imp, JSON.stringify(c));
+  new ConfigStore(join(dir, 'data'), imp).get();
+  const d = c.devices[0];
+  c.rooms.push({ id: 'upstairs', name: '2nd floor hallway', icon: 'stairs' });
+  c.devices[0] = { ...d, room: 'upstairs' };
+  writeFileSync(imp, JSON.stringify(c));
+  const s = new ConfigStore(join(dir, 'data'), imp, () => {});
+  assert.equal(s.get().devices.find(x => x.id === d.id)!.room, 'upstairs');
+  assert.ok(s.get().rooms.some(r => r.id === 'upstairs'));
+});
+
+test('a room the import file moves every device out of is removed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sh-empty-'));
+  const imp = join(dir, 'import.json');
+  const c = base();
+  c.rooms.push({ id: 'kitchen', name: 'Kitchen', icon: 'cooking' });
+  writeFileSync(imp, JSON.stringify(c));
+  new ConfigStore(join(dir, 'data'), imp).get();
+  writeFileSync(imp, JSON.stringify({ ...c, rooms: [{ id: 'kitchen', name: 'Kitchen', icon: 'cooking' }], devices: [{ ...c.devices[0], room: 'kitchen' }] }));
+  const s = new ConfigStore(join(dir, 'data'), imp, () => {});
+  assert.deepEqual(s.get().rooms.map(r => r.id), ['kitchen']);
+  assert.equal(s.get().devices[0].room, 'kitchen');
+});

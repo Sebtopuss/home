@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.0-beta.12
+
+- Wake-up alarm: the guest room lights now fade in like a sunrise over 15 minutes. A new sleep mode
+  keeps the lights off until the alarm (or for up to 12 hours on its own).
+- Rooms: Downstairs is gone; there is a Hallway and a 2nd floor hallway. A room the import file moves
+  every device out of is removed.
+- Fixed devices pointing at the wrong or dead entities (dining table lamp, guest room overhead lights,
+  hallway light, speakers). The Nest is now in the kitchen, the former kitchen speaker behind the couch.
+- Offline devices are tucked into an "Offline" section at the bottom of a room.
+- Android TVs (the bedroom TV): apps and inputs work through the TV's remote, with proper app names.
+- Duplicate quick actions for the same scene are shown once.
+
 ## 1.0.0-beta.11
 
 - New look: black with neon pink. Whatever is on glows pink. The sun button switches to a light

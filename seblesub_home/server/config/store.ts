@@ -76,8 +76,19 @@ export class ConfigStore {
     const added = incoming.devices.filter(d => !seen.has(d.id) && !ids.has(d.id) && !entities.has(d.entity));
     const qIds = new Set([...ids, ...cur.quickActions.map(q => q.id)]), qEntities = new Set(cur.quickActions.map(q => q.entity));
     const addedQuick = incoming.quickActions.filter(q => !seen.has(q.id) && !qIds.has(q.id) && !qEntities.has(q.entity));
+    // A device the import file changes (room, entity, name, type) takes that change once; changing it again in Settings sticks.
+    const FIELDS = ['room', 'entity', 'name', 'type'] as const;
+    const byId = new Map(incoming.devices.map(d => [d.id, d]));
+    const curDevices = cur.devices.map(d => {
+      const inc = byId.get(d.id);
+      if (!inc) return d;
+      let next = d;
+      for (const f of FIELDS) if (inc[f] !== d[f] && !seen.has(`${f}:${d.id}:${inc[f]}`)) next = { ...next, [f]: inc[f] };
+      return next;
+    });
+    const moved = curDevices.filter((d, i) => d !== cur.devices[i]).map(d => d.id);
     const roomIds = new Set(cur.rooms.map(r => r.id));
-    const rooms = incoming.rooms.filter(r => !roomIds.has(r.id) && added.some(d => d.room === r.id));
+    const rooms = incoming.rooms.filter(r => !roomIds.has(r.id) && [...added, ...curDevices].some(d => d.room === r.id));
     // Shared heating set in the import file is applied once per room; the owner can change it afterwards.
     const shared = new Map(incoming.rooms.filter(r => r.heatFrom && !seen.has(`heat:${r.id}`)).map(r => [r.id, r.heatFrom!]));
     // A new room name in the import file renames that room once; renaming it again in Settings sticks.
@@ -85,13 +96,21 @@ export class ConfigStore {
     const curRooms = cur.rooms.map(r => (shared.has(r.id) && !r.heatFrom && cur.rooms.some(x => x.id === shared.get(r.id)) ? { ...r, heatFrom: shared.get(r.id) } : r))
       .map(r => (names.has(r.id) && names.get(r.id) !== r.name ? { ...r, name: names.get(r.id)! } : r));
     const heatChanged = curRooms.filter((r, i) => r !== cur.rooms[i]).map(r => r.id);
-    if (added.length || addedQuick.length || heatChanged.length) {
-      this.save({ ...cur, rooms: [...curRooms, ...rooms], devices: [...cur.devices, ...added], quickActions: [...cur.quickActions, ...addedQuick] }, cur.version);
+    // A room the import file moves every device out of (and does not list itself) is removed.
+    const listed = new Set(incoming.rooms.map(r => r.id));
+    const emptied = new Set(cur.rooms.filter(r => moved.length && !listed.has(r.id)
+      && cur.devices.some(d => d.room === r.id) && ![...curDevices, ...added].some(d => d.room === r.id)).map(r => r.id));
+    const keptRooms = curRooms.filter(r => !emptied.has(r.id)).map(r => (r.heatFrom && emptied.has(r.heatFrom) ? (({ heatFrom: _, ...rest }) => rest)(r) : r));
+    if (added.length || addedQuick.length || heatChanged.length || moved.length) {
+      this.save({ ...cur, rooms: [...keptRooms, ...rooms], devices: [...curDevices, ...added], quickActions: [...cur.quickActions, ...addedQuick] }, cur.version);
+      if (emptied.size) this.warn(`Removed empty room(s) from ${this.importPath}: ${[...emptied].join(', ')}`);
       if (added.length || addedQuick.length) this.warn(`Added ${added.length + addedQuick.length} item(s) from ${this.importPath}: ${[...added, ...addedQuick].map(d => d.id).join(', ')}`);
+      if (moved.length) this.warn(`Moved from ${this.importPath}: ${moved.join(', ')}`);
       if (heatChanged.length) this.warn(`Room changes from ${this.importPath}: ${heatChanged.join(', ')}`);
     }
     for (const r of incoming.rooms) if (r.heatFrom) seen.add(`heat:${r.id}`);
     for (const r of incoming.rooms) seen.add(`name:${r.id}:${r.name}`);
+    for (const d of incoming.devices) for (const f of FIELDS) seen.add(`${f}:${d.id}:${d[f]}`);
     for (const d of [...incoming.devices, ...incoming.quickActions, ...cur.devices, ...cur.quickActions]) seen.add(d.id);
     writeAtomic(this.importState, JSON.stringify({ hash, seen: [...seen] }));
   }

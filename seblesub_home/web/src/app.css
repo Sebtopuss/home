@@ -489,3 +489,19 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 /* Neon: whatever is on glows a little. */
 .tile.lit, .card.lit, .quick.on { box-shadow: var(--glow); }
 .pill.primary, .icon-btn.primary, .action-tile.primary, .chip[aria-pressed=true] { box-shadow: var(--glow); }
+.sleep-row { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 12px 0 4px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
+.sleep-row span { flex: 1; display: grid; min-width: 0; }
+.sleep-row small { color: var(--muted); font-size: 13px; }
+.sleep-alone { display: flex; justify-content: center; margin-top: 10px; }
+.room-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 2px 0 18px; }
+.room-meta .climate-line { margin: 0; }
+.room-meta .lighting-btn { margin: 0; }
+.offline { margin-top: 22px; border: 1px dashed var(--line); border-radius: var(--radius-sm); padding: 0 14px; color: var(--muted); }
+.offline summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; }
+.offline summary::-webkit-details-marker { display: none; }
+.offline summary svg:last-child { margin-left: auto; transition: transform .2s; }
+.offline[open] summary svg:last-child { transform: rotate(180deg); }
+.offline ul { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 8px; }
+.offline li { display: grid; }
+.offline li span { color: var(--text); font-weight: 600; }
+.offline li small { font-size: 12px; }
