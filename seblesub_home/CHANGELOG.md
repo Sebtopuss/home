@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.0-beta.16
+
+- Compact device menus: lights, TVs, the PC, the Xbox, the oven and the 3D printer keep their main
+  controls on screen, and extras (warmth, colour, remote, apps, details, quick start, own settings,
+  camera, temperatures, power) each open in their own pop-up.
+- Rooms: two or more lights fold into one "Lights" card with an all on/off switch; tap it for every
+  light in a pop-up.
+- Fixed the colour picker showing as one tall column.
+
 ## 1.0.0-beta.15
 
 - Robot vacuum: a new compact menu. A live ring shows cleaning progress or battery, one big
