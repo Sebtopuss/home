@@ -461,12 +461,21 @@ function VacuumDetail({ d }: { d: DeviceView }) {
   const ringPct = (cleaning || paused) && pct !== null ? pct : bat ?? 0;
   const tone = cleaning || paused ? 'go' : bat !== null && bat < 20 ? 'low' : 'ok';
   const care = list(d.attrs.care).map(x => { const [k, h] = x.split(':'); return { k, h: Number(h) }; }).filter(x => CARE[x.k]);
+  const due = care.filter(c => c.h <= 0).length;
+  const [pop, setPop] = useState<null | 'how' | 'rooms' | 'care' | 'map'>(null);
+  const close = () => setPop(null);
+  const howText = [mode ? t(VAC_MODES[mode]?.[0] ?? humane(mode)) : null, mode !== 'mop' && speed && SUCTION[speed] ? t(SUCTION[speed]) : null, mode && mode !== 'vacuum' && mop ? t(cap(mop)) : null].filter(Boolean).join(' · ');
+  const rows: { id: 'how' | 'rooms' | 'care' | 'map'; icon: string; label: string; value: string; alert?: boolean }[] = [];
+  if (modes.length > 1 || speeds.length || mops.length) rows.push({ id: 'how', icon: 'sparkle', label: t('How to clean'), value: howText || t('Settings') });
+  if (areaIds.length) rows.push({ id: 'rooms', icon: 'home', label: t('Clean one room'), value: picked ? `${t('Cleaning')} ${areaNames[areaIds.indexOf(picked)] ?? ''}` : t('Pick a room') });
+  if (care.length) rows.push({ id: 'care', icon: 'gauge', label: t('Care'), value: due ? `${due} ${t(due === 1 ? 'needs attention' : 'need attention')}` : t('All good'), alert: due > 0 });
+  if (d.attrs.map === true) rows.push({ id: 'map', icon: 'search', label: t('Map'), value: t('Show the map') });
   return (
     <div class="robo">
       {warnings.map(w => <p class="notice robo-warn" key={w}><Icon name="alert" size={18} />{w}</p>)}
       <div class={`robo-hero${cleaning ? ' busy' : ''}`}>
         <VacuumRing pct={ringPct} tone={tone}>
-          <span class="robo-bot"><Icon name="robot" size={34} /></span>
+          <span class="robo-bot"><Icon name="robot" size={28} /></span>
           <b>{ringPct}%</b>
           <small>{cleaning || paused ? t('done') : t('Battery')}</small>
         </VacuumRing>
@@ -476,67 +485,70 @@ function VacuumDetail({ d }: { d: DeviceView }) {
           {(cleaning || paused) && bat !== null && <span class="robo-batt"><span class="cell"><i style={{ width: `${bat}%` }} /></span>{bat}%</span>}
         </div>
       </div>
-      {d.attrs.map === true && <VacuumMap id={d.id} />}
-      <div class="big-actions robo-actions">
+      <div class="robo-actions">
         {cleaning
           ? <button type="button" class="action-tile primary" disabled={busy} onClick={() => { buzz(); void act('pause'); }}><Icon name="pause" />{t('Pause')}</button>
           : <button type="button" class="action-tile primary" disabled={busy} onClick={() => { buzz(); void act('start'); }}><Icon name="play" />{t(paused ? 'Carry on' : 'Clean everything')}</button>}
-        <button type="button" class="action-tile" disabled={busy || home} onClick={() => void act('return_to_base')}><Icon name="dock" />{t('Dock')}</button>
-        <button type="button" class="action-tile" disabled={busy} onClick={() => void act('locate')}><Icon name="search" />{t('Find it')}</button>
+        <button type="button" class="action-tile" aria-label={t('Dock')} title={t('Dock')} disabled={busy || home} onClick={() => void act('return_to_base')}><Icon name="dock" /></button>
+        <button type="button" class="action-tile" aria-label={t('Find it')} title={t('Find it')} disabled={busy} onClick={() => void act('locate')}><Icon name="search" /></button>
       </div>
-      {modes.length > 1 && (
-        <section class="robo-sec">
-          <h3 class="sheet-sub">{t('How to clean')}</h3>
-          <div class="robo-modes">{modes.map(m => (
-            <button type="button" key={m} aria-pressed={mode === m} disabled={busy} onClick={() => { buzz(); setMode(m); void act('mode', m); }}>
-              <Icon name={VAC_MODES[m]?.[1] ?? 'dot'} size={24} /><span>{t(VAC_MODES[m]?.[0] ?? humane(m))}</span>
-            </button>
-          ))}</div>
-        </section>
+      {rows.length > 0 && (
+        <div class="robo-rows">{rows.map(r => (
+          <button type="button" key={r.id} class={`robo-row${r.alert ? ' alert' : ''}`} onClick={() => setPop(r.id)}>
+            <span class="robo-row-icon"><Icon name={r.icon} size={20} /></span>
+            <span class="robo-row-text"><b>{r.label}</b><small>{r.value}</small></span>
+            <Icon name="chevron" size={18} />
+          </button>
+        ))}</div>
       )}
-      {speeds.length > 0 && mode !== 'mop' && (
-        <section class="robo-sec">
-          <h3 class="sheet-sub">{t('Suction')}</h3>
-          <div class="segmented robo-levels">{speeds.map(x => <button type="button" key={x} aria-pressed={speed === x} onClick={() => { setSpeed(x); void act('fan_speed', x); }}>{t(SUCTION[x])}</button>)}</div>
-        </section>
-      )}
-      {mops.length > 0 && mode !== 'vacuum' && (
-        <section class="robo-sec">
-          <h3 class="sheet-sub">{t('Mop water')}</h3>
-          <div class="segmented robo-levels">{mops.map(x => <button type="button" key={x} aria-pressed={mop === x} onClick={() => { setMop(x); void act('mop', x); }}>{t(cap(x))}</button>)}</div>
-        </section>
-      )}
-      {areaIds.length > 0 && (
-        <section class="robo-sec">
-          <h3 class="sheet-sub">{t('Clean one room')}</h3>
-          <div class="robo-rooms">{areaIds.map((id, i) => {
-            const name = areaNames[i] ?? id;
-            return (
-              <button type="button" key={id} class="robo-room" aria-pressed={picked === id} disabled={busy} onClick={() => { buzz(); setPicked(id); void act('clean_area', id).then(ok => { if (ok) say(`${t('Cleaning')} ${name}`); else setPicked(null); }); }}>
-                <span class="robo-room-icon"><Icon name={icons.get(name.toLowerCase()) ?? 'home'} size={22} /></span>
-                <span>{name}</span>
-                {picked === id && <Icon name="check" size={16} />}
+      <Sheet open={pop === 'how'} title={t('How to clean')} onClose={close}>
+        <div class="robo robo-pop">
+          {modes.length > 1 && (
+            <div class="robo-modes">{modes.map(m => (
+              <button type="button" key={m} aria-pressed={mode === m} disabled={busy} onClick={() => { buzz(); setMode(m); void act('mode', m); }}>
+                <Icon name={VAC_MODES[m]?.[1] ?? 'dot'} size={24} /><span>{t(VAC_MODES[m]?.[0] ?? humane(m))}</span>
               </button>
-            );
-          })}</div>
-        </section>
-      )}
-      {care.length > 0 && (
-        <section class="robo-sec">
-          <h3 class="sheet-sub">{t('Care')}</h3>
-          <ul class="robo-care">{care.map(({ k, h }) => {
-            const [label, life] = CARE[k];
-            const due = h <= 0, soon = !due && h < 10;
-            return (
-              <li key={k} class={due ? 'due' : soon ? 'soon' : ''}>
-                <span>{t(label)}</span>
-                {life ? <span class="meter"><i style={{ width: `${Math.max(3, Math.min(100, (h / life) * 100))}%` }} /></span> : <span />}
-                <b>{due ? t('Clean or replace') : `${h} ${t('h left')}`}</b>
-              </li>
-            );
-          })}</ul>
-        </section>
-      )}
+            ))}</div>
+          )}
+          {speeds.length > 0 && mode !== 'mop' && (
+            <section><h3 class="sheet-sub">{t('Suction')}</h3>
+              <div class="segmented robo-levels">{speeds.map(x => <button type="button" key={x} aria-pressed={speed === x} onClick={() => { setSpeed(x); void act('fan_speed', x); }}>{t(SUCTION[x])}</button>)}</div></section>
+          )}
+          {mops.length > 0 && mode !== 'vacuum' && (
+            <section><h3 class="sheet-sub">{t('Mop water')}</h3>
+              <div class="segmented robo-levels">{mops.map(x => <button type="button" key={x} aria-pressed={mop === x} onClick={() => { setMop(x); void act('mop', x); }}>{t(cap(x))}</button>)}</div></section>
+          )}
+          <button type="button" class="pill primary wide" onClick={close}>{t('Done')}</button>
+        </div>
+      </Sheet>
+      <Sheet open={pop === 'rooms'} title={t('Clean one room')} onClose={close}>
+        <div class="robo-rooms robo-pop">{areaIds.map((id, i) => {
+          const name = areaNames[i] ?? id;
+          return (
+            <button type="button" key={id} class="robo-room" aria-pressed={picked === id} disabled={busy} onClick={() => { buzz(); setPicked(id); void act('clean_area', id).then(ok => { if (ok) { say(`${t('Cleaning')} ${name}`); close(); } else setPicked(null); }); }}>
+              <span class="robo-room-icon"><Icon name={icons.get(name.toLowerCase()) ?? 'home'} size={22} /></span>
+              <span>{name}</span>
+              {picked === id && <Icon name="check" size={16} />}
+            </button>
+          );
+        })}</div>
+      </Sheet>
+      <Sheet open={pop === 'care'} title={t('Care')} onClose={close}>
+        <ul class="robo-care robo-pop">{care.map(({ k, h }) => {
+          const [label, life] = CARE[k];
+          const over = h <= 0, soon = !over && h < 10;
+          return (
+            <li key={k} class={over ? 'due' : soon ? 'soon' : ''}>
+              <span>{t(label)}</span>
+              {life ? <span class="meter"><i style={{ width: `${Math.max(3, Math.min(100, (h / life) * 100))}%` }} /></span> : <span />}
+              <b>{over ? t('Clean or replace') : `${h} ${t('h left')}`}</b>
+            </li>
+          );
+        })}</ul>
+      </Sheet>
+      <Sheet open={pop === 'map'} title={t('Map')} onClose={close}>
+        <VacuumMap id={d.id} />
+      </Sheet>
     </div>
   );
 }

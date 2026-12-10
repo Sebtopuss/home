@@ -12,6 +12,7 @@ const nl: Record<string, string> = {
   'Docked': 'In het dock', 'Paused': 'Gepauzeerd', 'today': 'vandaag', 'yesterday': 'gisteren', 'Last clean': 'Laatste beurt', 'done': 'klaar',
   'Carry on': 'Verder gaan', 'Clean everything': 'Alles schoonmaken', 'How to clean': 'Hoe schoonmaken', 'Vacuum': 'Zuigen', 'Vacuum & mop': 'Zuigen & dweilen', 'Mop': 'Dweilen',
   'Quiet': 'Stil', 'Balanced': 'Gebalanceerd', 'Standard': 'Standaard', 'Strong': 'Sterk', 'Gentle': 'Zacht', 'Mop water': 'Dweilwater', 'Low': 'Laag', 'Medium': 'Middel', 'High': 'Hoog',
+  'Pick a room': 'Kies een kamer', 'needs attention': 'vraagt aandacht', 'need attention': 'vragen aandacht', 'All good': 'Alles in orde', 'Map': 'Kaart', 'Show the map': 'Toon de kaart',
   'Care': 'Onderhoud', 'Filter': 'Filter', 'Main brush': 'Hoofdborstel', 'Side brush': 'Zijborstel', 'Sensors': 'Sensoren', 'Dock strainer': 'Dockzeef', 'Clean or replace': 'Schoonmaken of vervangen', 'h left': 'u over',
   'Empty the dirty-water tank': 'Leeg de vuilwatertank', 'Refill the clean-water tank': 'Vul de schoonwatertank bij', 'The robot’s water tank is low': 'De watertank van de robot is bijna leeg', 'Map of the house': 'Kaart van het huis',
   'Sleep mode': 'Slaapstand',
