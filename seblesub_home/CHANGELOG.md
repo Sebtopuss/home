@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.0-beta.15
+
+- Robot vacuum: a new compact menu. A live ring shows cleaning progress or battery, one big
+  Start/Pause button sits next to Dock and Find, and cleaning mode, suction, mop water, single rooms,
+  care (filter, brushes, sensors) and the map each open in their own pop-up. Dock problems such as a
+  full dirty-water tank show at the top.
+
 ## 1.0.0-beta.14
 
 - Pup chat: when Pup AI rejects the companion key, the log now says so plainly, and your own chat
