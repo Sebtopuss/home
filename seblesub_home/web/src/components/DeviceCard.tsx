@@ -107,9 +107,28 @@ function Console({ d }: { d: DeviceView }) {
   return <Card d={d} lit={isOn(d)} sub={consoleStatus(d)}><Icon name="chevron" size={18} /></Card>;
 }
 
+export const VAC_STATUS: Record<string, string> = { cleaning: 'Cleaning', docked: 'Docked', returning: 'Heading home', idle: 'Waiting', paused: 'Paused', error: 'Needs help' };
+export const VAC_DETAIL: Record<string, string> = { charging: 'Charging', charging_complete: 'Fully charged', spot_cleaning: 'Spot cleaning', zoned_cleaning: 'Cleaning rooms', segment_cleaning: 'Cleaning rooms', emptying_the_bin: 'Emptying the bin', washing_the_mop: 'Washing the mop', going_to_wash_the_mop: 'Going to wash the mop', returning_home: 'Heading home', charger_disconnected: 'Off the dock' };
+export const humane = (x: string) => cap(x.replace(/_/g, ' '));
+
+/** "Cleaning · Kitchen" on cards and the home screen. */
+export function vacuumStatus(d: DeviceView) {
+  const st = String(d.attrs.status ?? d.state);
+  const detail = s(d.attrs.detail);
+  const label = st === 'docked' && detail && VAC_DETAIL[detail] ? VAC_DETAIL[detail] : VAC_STATUS[st] ?? humane(st);
+  const pct = n(d.attrs.progress);
+  return [t(label), st === 'cleaning' ? s(d.attrs.room) : null, st === 'cleaning' && pct !== null ? `${pct}%` : null].filter(Boolean).join(' · ');
+}
+
 function Vacuum({ d }: { d: DeviceView }) {
-  const bat = n(d.attrs.battery);
-  return <Card d={d} lit={isOn(d)} sub={[cap(s(d.attrs.status) ?? d.state), bat !== null ? `${bat}%` : null].filter(Boolean).join(' · ')}><Icon name="chevron" size={18} /></Card>;
+  const bat = n(d.attrs.battery), pct = n(d.attrs.progress);
+  const cleaning = d.attrs.status === 'cleaning';
+  return (
+    <Card d={d} lit={isOn(d)} sub={[vacuumStatus(d), !cleaning && bat !== null ? `${bat}%` : null].filter(Boolean).join(' · ')}
+      below={cleaning && pct !== null ? <div class="mini-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={d.name}><i style={{ width: `${pct}%` }} /></div> : null}>
+      <Icon name="chevron" size={18} />
+    </Card>
+  );
 }
 
 function Oven({ d }: { d: DeviceView }) {

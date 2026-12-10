@@ -505,3 +505,75 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .offline li { display: grid; }
 .offline li span { color: var(--text); font-weight: 600; }
 .offline li small { font-size: 12px; }
+
+/* Robot vacuum */
+.robo { display: grid; gap: 14px; }
+.robo-warn { background: color-mix(in srgb, var(--danger) 18%, var(--surface)); color: var(--text); }
+.robo-warn svg { color: var(--danger); flex: none; }
+.robo-hero { display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 26px; background: radial-gradient(120% 140% at 0% 0%, var(--accent-soft), var(--surface) 60%); border: 1px solid var(--line); }
+.robo-hero.busy { background: radial-gradient(120% 140% at 0% 0%, var(--lit), var(--surface) 70%); border-color: transparent; box-shadow: var(--glow); }
+.robo-ring { position: relative; width: 108px; height: 108px; flex: none; }
+.robo-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.robo-ring circle { fill: none; stroke-width: 10; }
+.robo-ring .track { stroke: var(--line); }
+.robo-ring .arc { stroke: var(--ok); stroke-linecap: round; transition: stroke-dashoffset .8s ease; }
+.robo-ring.robo-go .arc { stroke: var(--accent); }
+.robo-ring { border-radius: 50%; }
+.robo-ring.robo-go { box-shadow: 0 0 34px -6px color-mix(in srgb, var(--accent) 55%, transparent); }
+.robo-ring.robo-ok { box-shadow: 0 0 30px -8px color-mix(in srgb, var(--ok) 45%, transparent); }
+.robo-ring.robo-low .arc { stroke: var(--danger); }
+.robo-ring-mid { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0; line-height: 1.1; }
+.robo-ring-mid b { font-size: 21px; font-variant-numeric: tabular-nums; }
+.robo-ring-mid small { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.robo-bot { display: grid; place-items: center; color: var(--accent-text); margin-bottom: 2px; }
+.robo-hero.busy .robo-bot { animation: robo-roam 2.4s ease-in-out infinite; }
+@keyframes robo-roam { 0%, 100% { transform: translateX(-5px) rotate(-8deg); } 50% { transform: translateX(5px) rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .robo-hero.busy .robo-bot { animation: none; } }
+.robo-text { display: grid; gap: 4px; min-width: 0; }
+.robo-text b { font-size: 24px; line-height: 1.1; }
+.robo-text span { color: var(--muted); font-weight: 700; font-size: 14px; }
+.robo-hero.busy .robo-text b { color: var(--lit-text); }
+.robo-batt { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.robo-batt .cell { position: relative; width: 26px; height: 13px; border-radius: 4px; border: 2px solid var(--muted); padding: 1px; box-sizing: border-box; }
+.robo-batt .cell::after { content: ''; position: absolute; right: -5px; top: 3px; width: 3px; height: 5px; border-radius: 0 2px 2px 0; background: var(--muted); }
+.robo-batt .cell i { display: block; height: 100%; border-radius: 2px; background: var(--ok); }
+.robo-map { border-radius: 22px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.robo-map img { display: block; width: 100%; max-height: 300px; object-fit: contain; }
+.robo { gap: 12px; }
+.robo-actions { display: grid; grid-template-columns: 1fr 58px 58px; gap: 8px; }
+.robo-actions .action-tile { min-height: 58px; padding: 0; }
+.robo-actions .action-tile.primary { font-size: 17px; }
+.robo-rows { border-radius: 20px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.robo-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.robo-row + .robo-row { border-top: 1px solid var(--line); }
+.robo-row:active { background: var(--surface-2); }
+.robo-row > svg { color: var(--muted); }
+.robo-row-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); flex: none; }
+.robo-row-text { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.robo-row-text b { font-size: 15px; }
+.robo-row-text small { color: var(--muted); font-weight: 700; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.robo-row.alert .robo-row-text small { color: var(--danger); }
+.robo-row.alert .robo-row-icon { background: color-mix(in srgb, var(--danger) 20%, var(--surface)); color: var(--danger); }
+.robo-pop { margin-top: 6px; }
+.robo-pop .pill.wide { margin-top: 18px; }
+.robo-sec .sheet-sub { margin-top: 4px; }
+.robo-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.robo-modes button { display: grid; justify-items: center; gap: 6px; padding: 14px 6px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font: inherit; font-weight: 800; font-size: 13.5px; cursor: pointer; transition: transform .15s ease, background .2s ease; }
+.robo-modes button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent); box-shadow: var(--glow); }
+.robo-modes button:active { transform: scale(.97); }
+.robo-levels button { font: inherit; font-weight: 800; font-size: 14px; }
+.robo-levels button[aria-pressed=true] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 0 0 1px var(--accent); }
+.robo-rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 8px; }
+.robo-room { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--surface); font: inherit; font-weight: 800; font-size: 14px; text-align: left; cursor: pointer; color: var(--text); }
+.robo-room > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.robo-room-icon { width: 36px; height: 36px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent-text); flex: none; }
+.robo-room[aria-pressed=true] { background: var(--lit); color: var(--lit-text); border-color: transparent; box-shadow: var(--glow); }
+.robo-room[aria-pressed=true] .robo-room-icon { background: rgb(255 255 255 / .12); }
+.robo-care { list-style: none; margin: 0; padding: 4px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.robo-care li { display: grid; grid-template-columns: 7.5em 1fr auto; align-items: center; gap: 12px; padding: 10px 0; font-weight: 700; font-size: 14px; }
+.robo-care li + li { border-top: 1px solid var(--line); }
+.robo-care .meter { margin: 0; }
+.robo-care b { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.robo-care li.soon .meter i { background: #ffb84d; }
+.robo-care li.due b { color: var(--danger); }
+.robo-care li.due .meter i { background: var(--danger); }

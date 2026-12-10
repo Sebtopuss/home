@@ -136,3 +136,88 @@ export function planPrinter(p: Parts, get: Get, action: string, value: unknown, 
 }
 
 export const isAppliance = (d: Device) => d.type === 'oven' || d.type === 'dishwasher' || d.type === 'printer';
+
+// ── Robot vacuum (Roborock and alike): the vacuum entity plus its sensors, selects and map. ──
+export const VACUUM_ROLES: Roles = [
+  ['battery', /^sensor\..*_battery$/],
+  ['status', /^sensor\..*_status$/],
+  ['progress', /^sensor\..*cleaning_progress$/],
+  ['area', /^sensor\.(?!.*total).*_cleaning_area$/],
+  ['time', /^sensor\.(?!.*total).*_cleaning_time$/],
+  ['room', /^sensor\..*current_room$/],
+  ['lastBegin', /^sensor\..*last_clean_begin$/],
+  ['lastEnd', /^sensor\..*last_clean_end$/],
+  ['error', /^sensor\..*vacuum_error$/],
+  ['dockError', /^sensor\..*dock_error$/],
+  ['filter', /^sensor\..*filter_time_left$/],
+  ['mainBrush', /^sensor\..*main_brush_time_left$/],
+  ['sideBrush', /^sensor\..*side_brush_time_left$/],
+  ['sensors', /^sensor\..*_sensor_time_left$/],
+  ['strainer', /^sensor\..*strainer_time_left$/],
+  ['mode', /^select\..*cleaning_mode$/],
+  ['mop', /^select\..*mop_intensity$/],
+  ['waterShortage', /^binary_sensor\..*water_shortage$/],
+  ['dirtyTank', /^binary_sensor\..*dirty_water_box$/],
+  ['cleanTank', /^binary_sensor\..*clean_water_box$/],
+  ['map', /^image\..*map/],
+];
+
+/** The plain cleaning modes and mop levels the app offers; "custom" and "smart" stay in the Roborock app. */
+export const VACUUM_MODES = ['vacuum', 'vac_and_mop', 'mop'];
+export const MOP_LEVELS = ['low', 'medium', 'high'];
+const ROUTINE_ROOM = /^(room|unknown|none)$/i;
+
+/** Roborock puts the dock on a device of its own; its entities share the vacuum's name ("…_qv_35s_dock_…"). */
+export function resolveVacuum(entity: string, rows: Row[]): Parts | null {
+  const p = resolveSiblings(entity, rows, VACUUM_ROLES);
+  if (!p) return null;
+  const dock = `${entity.split('.')[1]}_dock_`;
+  for (const r of rows) {
+    if (!r.entity_id.split('.')[1].includes(dock)) continue;
+    const role = VACUUM_ROLES.find(([, re]) => re.test(r.entity_id))?.[0];
+    if (role && !p.parts[role]) p.parts[role] = r.entity_id;
+  }
+  return p;
+}
+
+export function vacuumView(p: Parts, get: Get): Record<string, AttrValue> {
+  const x = p.parts;
+  const opts = (id?: string) => { const o = id ? get(id)?.attributes.options : undefined; return Array.isArray(o) ? o.filter((v): v is string => typeof v === 'string') : []; };
+  const hours = (id?: string) => { const v = num(val(get, id)); return v === null ? null : Math.round(v); };
+  const room = val(get, x.room);
+  const problem = (id?: string) => (id ? val(get, id) === 'on' : false);
+  const errs = [val(get, x.error), val(get, x.dockError)].filter((e): e is string => !!e && !/^(none|ok|no_error)$/i.test(e));
+  const cleaning = val(get, x.state) === 'cleaning';
+  return {
+    detail: val(get, x.status) ?? null,
+    progress: cleaning ? num(val(get, x.progress)) : null,
+    cleanArea: num(val(get, x.area)) === null ? null : Math.round(num(val(get, x.area))! * 10) / 10,
+    cleanMinutes: num(val(get, x.time)) === null ? null : Math.round(num(val(get, x.time))!),
+    room: room && !ROUTINE_ROOM.test(room) ? room : null,
+    lastBegin: val(get, x.lastBegin) ?? null,
+    lastEnd: val(get, x.lastEnd) ?? null,
+    battery: num(val(get, x.battery)),
+    mode: val(get, x.mode) ?? null,
+    modes: opts(x.mode).filter(m => VACUUM_MODES.includes(m)),
+    mop: val(get, x.mop) ?? null,
+    mopLevels: opts(x.mop).filter(m => MOP_LEVELS.includes(m)),
+    errors: errs,
+    tanks: [problem(x.dirtyTank) ? 'dirty' : null, problem(x.cleanTank) ? 'clean' : null, problem(x.waterShortage) ? 'robot' : null].filter((v): v is string => !!v),
+    /** "part:hours left", e.g. "filter:55". Negative means overdue. */
+    care: ['filter', 'mainBrush', 'sideBrush', 'sensors', 'strainer'].flatMap(k => { const h = hours(x[k]); return h === null ? [] : [`${k}:${h}`]; }),
+    map: !!x.map && get(x.map) !== undefined && get(x.map)!.state !== 'unavailable',
+  };
+}
+
+export function planVacuum(p: Parts, get: Get, action: string, value: unknown): ServiceCall {
+  const x = p.parts;
+  const pick = (id: string | undefined, allowed: string[]) => {
+    if (!id) throw new ActionError(409, 'This vacuum has no such setting in Home Assistant.');
+    const options = get(id)?.attributes.options;
+    if (typeof value !== 'string' || !allowed.includes(value) || !Array.isArray(options) || !options.includes(value)) bad('That setting is not available.');
+    return { domain: 'select', service: 'select_option', data: { entity_id: id, option: value } };
+  };
+  if (action === 'mode') return pick(x.mode, VACUUM_MODES);
+  if (action === 'mop') return pick(x.mop, MOP_LEVELS);
+  return bad();
+}

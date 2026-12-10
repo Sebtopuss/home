@@ -8,7 +8,7 @@ import { PupAvatar } from '../components/PupAvatar.tsx';
 import { DoorbellBanner, Notices, ShoppingCard, Cameras } from '../components/HomeExtras.tsx';
 import { Art, nowPlaying } from '../components/Media.tsx';
 import { ovenStatus, dishwasherStatus, printerStatus, alarmStatus } from '../components/Details.tsx';
-import { isOn, cap } from '../components/DeviceCard.tsx';
+import { isOn, cap, vacuumStatus } from '../components/DeviceCard.tsx';
 import { openDevice } from '../store.ts';
 import type { DeviceView } from '../types.ts';
 import { TYPE_ICON } from '../icons.tsx';
@@ -39,7 +39,7 @@ function happening(d: DeviceView) {
   if (d.type === 'dishwasher') return dishwasherStatus(d);
   if (d.type === 'printer') return printerStatus(d);
   if (d.type === 'alarm') return alarmStatus(d);
-  if (d.type === 'vacuum') return cap(String(d.attrs.status ?? d.state));
+  if (d.type === 'vacuum') return vacuumStatus(d);
   return null;
 }
 
