@@ -229,7 +229,8 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .hero.lit .hero-icon { background: rgb(255 255 255 / .35); }
 .hero-big { font-size: 30px; font-weight: 800; line-height: 1.1; }
 .hero-small { color: var(--muted); font-size: 14px; }
-.swatches.big .swatch { width: 44px; height: 44px; }
+.swatches-lg { justify-content: center; gap: 12px; }
+.swatches-lg .swatch { width: 44px; height: 44px; }
 
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
 .stats > div { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; display: grid; gap: 2px; }
@@ -577,3 +578,23 @@ button.chip { cursor: pointer; } .chip[aria-pressed=true] { background: var(--ac
 .robo-care li.soon .meter i { background: #ffb84d; }
 .robo-care li.due b { color: var(--danger); }
 .robo-care li.due .meter i { background: var(--danger); }
+
+/* Compact device menus: extras live in rows that open small pop-ups. */
+.menu-rows { margin-top: 14px; }
+.menu-pop { display: grid; gap: 14px; }
+.menu-pop .pill.wide { margin-top: 4px; }
+.row-swatch { display: inline-block; width: 16px; height: 16px; border-radius: 50%; background: var(--c); border: 1px solid rgb(0 0 0 / .2); vertical-align: middle; }
+.np.compact { grid-template-columns: auto 1fr; justify-items: start; align-items: center; text-align: left; column-gap: 14px; }
+.np.compact .np-text { min-width: 0; }
+.np.compact .np-text b { font-size: 17px; }
+.np.compact .progress { grid-column: 1 / -1; width: 100%; }
+.menu-pop .info-list { margin-top: 0; }
+.info-list dl { padding: 4px 14px; }
+.info-list dl > div:first-child { border-top: 0; }
+.pc-now small { color: var(--muted); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.menu-pop .snapshot { width: 100%; border-radius: 16px; }
+.lights-group .count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--accent-soft); color: var(--accent-text); font-size: 12px; margin-left: 4px; vertical-align: 2px; }
+.lights-dots { display: flex; gap: 5px; padding: 0 0 2px 56px; }
+.lights-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.lights-dots i.on { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.lights-pop { margin-top: 4px; }

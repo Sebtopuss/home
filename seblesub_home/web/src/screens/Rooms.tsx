@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import type { ViewModel } from '../types.ts';
+import { useEffect, useState } from 'preact/hooks';
+import type { ViewModel, DeviceView } from '../types.ts';
 import { api } from '../api.ts';
 import { say, errorText } from '../store.ts';
 import { Icon } from '../icons.tsx';
@@ -85,6 +85,41 @@ function LightsOff({ devices }: { devices: ViewModel['rooms'][number]['devices']
   );
 }
 
+/** A room's lights folded into one card; tap it for every light in a pop-up. */
+function LightsGroup({ room, lights }: { room: string; lights: DeviceView[] }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const real = lights.filter(d => d.state === 'on').length;
+  const [want, setWant] = useState<boolean | null>(null);
+  useEffect(() => { setWant(null); }, [real]);
+  const on = want === null ? real : want ? lights.length : 0;
+  const flip = async (v: boolean) => {
+    setWant(v); setBusy(true);
+    const results = await Promise.allSettled(lights.filter(d => (d.state === 'on') !== v).map(d => api.action(d.id, 'toggle', v)));
+    setBusy(false);
+    const failed = results.filter(r => r.status === 'rejected');
+    if (failed.length) { setWant(null); say(errorText((failed[0] as PromiseRejectedResult).reason)); }
+  };
+  const sub = on === 0 ? t('All off') : on === lights.length ? t('All on') : `${on} ${t('of')} ${lights.length} ${t('on')}`;
+  return (
+    <>
+      <article class={`card dev lights-group${on ? ' lit' : ''}`}>
+        <div class="dev-head">
+          <button type="button" class="dev-open" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={`${t('Lights')}: ${t('More controls')}`}>
+            <span class="dev-icon"><Icon name="bulb" /></span>
+            <span class="dev-name"><b>{t('Lights')} <span class="count">{lights.length}</span></b><small>{sub}</small></span>
+          </button>
+          <Toggle on={on > 0} label={t('All lights')} disabled={busy} onFlip={v => void flip(v)} />
+        </div>
+        <div class="lights-dots" aria-hidden="true">{lights.map(d => <i class={d.state === 'on' ? 'on' : ''} />)}</div>
+      </article>
+      <Sheet open={open} title={`${t('Lights')} · ${room}`} onClose={() => setOpen(false)}>
+        <div class="list lights-pop">{lights.map(d => <DeviceCard key={d.id} d={d} />)}</div>
+      </Sheet>
+    </>
+  );
+}
+
 export function Room({ v, id }: { v: ViewModel; id: string }) {
   const room = v.rooms.find(r => r.id === id);
   if (!room) return <main class="screen"><a class="back" href="#/rooms"><Icon name="back" size={18} />{t('Rooms')}</a><p class="empty">{t('Nothing to show yet.')}</p></main>;
@@ -106,10 +141,15 @@ export function Room({ v, id }: { v: ViewModel; id: string }) {
       {GROUPS.map(([label, types]) => {
         const ds = online.filter(d => types.includes(d.type));
         if (!ds.length) return null;
+        const lights = ds.filter(d => d.type === 'light');
+        const fold = lights.length >= 2;
         return (
           <section key={label}>
             {online.length > 3 && <h2 class="section-h">{t(label)}</h2>}
-            <div class="list">{ds.map(d => <DeviceCard key={d.id} d={d} />)}</div>
+            <div class="list">
+              {fold && <LightsGroup room={room.name} lights={lights} />}
+              {ds.filter(d => !fold || d.type !== 'light').map(d => <DeviceCard key={d.id} d={d} />)}
+            </div>
           </section>
         );
       })}

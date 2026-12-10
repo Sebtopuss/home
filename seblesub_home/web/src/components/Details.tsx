@@ -59,12 +59,49 @@ function Hero({ d, big, small }: { d: DeviceView; big: string; small?: string })
   );
 }
 
+type MenuRow = { id: string; icon: string; label: string; value: ComponentChildren; alert?: boolean };
+/** The compact list of extras under a device: each row opens its own small pop-up. */
+export function MenuRows({ rows, onPick }: { rows: MenuRow[]; onPick: (id: string) => void }) {
+  if (!rows.length) return null;
+  return (
+    <div class="robo-rows menu-rows">{rows.map(r => (
+      <button type="button" key={r.id} class={`robo-row${r.alert ? ' alert' : ''}`} onClick={() => onPick(r.id)}>
+        <span class="robo-row-icon"><Icon name={r.icon} size={20} /></span>
+        <span class="robo-row-text"><b>{r.label}</b><small>{r.value}</small></span>
+        <Icon name="chevron" size={18} />
+      </button>
+    ))}</div>
+  );
+}
+
+/** Which of a device's pop-ups is open. */
+function usePop<T extends string>() {
+  const [pop, setPop] = useState<T | null>(null);
+  return { pop, open: (id: string) => setPop(id as T), close: () => setPop(null) };
+}
+
+function Pop({ open, title, onClose, children, done = true }: { open: boolean; title: string; onClose: () => void; children: ComponentChildren; done?: boolean }) {
+  return (
+    <Sheet open={open} title={title} onClose={onClose}>
+      <div class="robo-pop menu-pop">
+        {children}
+        {done && <button type="button" class="pill primary wide" onClick={onClose}>{t('Done')}</button>}
+      </div>
+    </Sheet>
+  );
+}
+
 function LightDetail({ d }: { d: DeviceView }) {
   const { act } = useAct(d.id);
   const [on, setOn] = useOptimistic(d.state === 'on');
   const [color, setColor] = useOptimistic(s(d.attrs.color));
+  const [kelvin, setKelvin] = useOptimistic(n(d.attrs.kelvin));
   const bri = n(d.attrs.brightness) ?? 0;
   const lo = n(d.attrs.minKelvin) ?? 2000, hi = n(d.attrs.maxKelvin) ?? 6500;
+  const { pop, open, close } = usePop<'warmth' | 'colour'>();
+  const rows: MenuRow[] = [];
+  if (d.attrs.warmth) rows.push({ id: 'warmth', icon: 'sun', label: t('Warmth'), value: kelvin !== null ? `${kelvin} K · ${kelvin < (lo + hi) / 2 ? t('warm') : t('cool')}` : t('Warm ↔ cool') });
+  if (d.attrs.colorable) rows.push({ id: 'colour', icon: 'sparkle', label: t('Colour'), value: color ? <span class="row-swatch" style={{ '--c': color }} /> : t('Pick a colour') });
   return (
     <>
       <div class={`hero${on ? ' lit' : ''}`}>
@@ -73,17 +110,15 @@ function LightDetail({ d }: { d: DeviceView }) {
         <Toggle on={on} label={d.name} onFlip={v => { buzz(); setOn(v); void act('toggle', v); }} />
       </div>
       {d.attrs.dimmable && <Range label={t('Brightness')} value={on ? bri || 1 : 1} min={1} max={100} onCommit={v => { setOn(true); void act('brightness', v); }} />}
-      {d.attrs.warmth && (
-        <div class="warmth"><Range label={t('Warm ↔ cool')} unit="K" value={n(d.attrs.kelvin) ?? Math.round((lo + hi) / 2)} min={lo} max={hi} step={100} onCommit={v => { setOn(true); void act('color_temp', v); }} /></div>
-      )}
-      {d.attrs.colorable && (
-        <>
-          <h3 class="sheet-sub">{t('Colour')}</h3>
-          <div class="swatches big" role="group" aria-label={t('Colour')}>
-            {SWATCHES.map(c => <button type="button" class="swatch" aria-label={c} aria-pressed={on && color === c} style={{ '--c': c }} onClick={() => { buzz(); setOn(true); setColor(c); void act('color', c); }} />)}
-          </div>
-        </>
-      )}
+      <MenuRows rows={rows} onPick={open} />
+      <Pop open={pop === 'warmth'} title={t('Warmth')} onClose={close}>
+        <div class="warmth"><Range label={t('Warm ↔ cool')} unit="K" value={kelvin ?? Math.round((lo + hi) / 2)} min={lo} max={hi} step={100} onCommit={v => { setOn(true); setKelvin(v); void act('color_temp', v); }} /></div>
+      </Pop>
+      <Pop open={pop === 'colour'} title={t('Colour')} onClose={close}>
+        <div class="swatches swatches-lg" role="group" aria-label={t('Colour')}>
+          {SWATCHES.map(c => <button type="button" class="swatch" aria-label={c} aria-pressed={on && color === c} style={{ '--c': c }} onClick={() => { buzz(); setOn(true); setColor(c); void act('color', c); }} />)}
+        </div>
+      </Pop>
     </>
   );
 }
@@ -150,8 +185,8 @@ function NowPlaying({ d }: { d: DeviceView }) {
   const np = nowPlaying(d);
   const album = s(d.attrs.album);
   return (
-    <div class="np">
-      <Art d={d} size={220} big />
+    <div class="np compact">
+      <Art d={d} size={84} />
       <div class="np-text">
         <b>{np.title ?? (d.state === 'off' ? t('Off') : np.app ?? t('Nothing playing'))}</b>
         {np.line2 && <span>{np.line2}</span>}
@@ -197,7 +232,7 @@ function TvDetail({ d }: { d: DeviceView }) {
   const { act, busy } = useAct(d.id);
   const off = d.state === 'off' || d.state === 'standby';
   const [power, setPower] = useOptimistic(!off);
-  const [tab, setTab] = useState<'remote' | 'apps'>('remote');
+  const { pop, open, close } = usePop<'remote' | 'apps' | 'info'>();
   const [q, setQ] = useState('');
   const sources = list(d.attrs.sources);
   const current = s(d.attrs.source);
@@ -207,6 +242,13 @@ function TvDetail({ d }: { d: DeviceView }) {
   );
   const shown = sources.filter(x => !q || x.toLowerCase().includes(q.toLowerCase()));
   const remoteReady = d.attrs.volume !== undefined;
+  const infoLabels = list(d.attrs.infoLabels);
+  const rows: MenuRow[] = [];
+  if (power && remoteReady) {
+    rows.push({ id: 'remote', icon: 'remote', label: t('Remote'), value: t('Arrows, OK, back and home') });
+    if (sources.length) rows.push({ id: 'apps', icon: 'tv', label: t('Apps & inputs'), value: current ?? t('Pick an app') });
+  }
+  if (infoLabels.length) rows.push({ id: 'info', icon: 'info', label: t('TV details'), value: `${infoLabels.length} ${t('facts')}` });
   return (
     <>
       <div class="tv-top">
@@ -226,51 +268,50 @@ function TvDetail({ d }: { d: DeviceView }) {
           <NowPlaying d={d} />
           <Transport d={d} act={act} busy={busy} />
           <Volume d={d} act={act} />
-          <div class="segmented" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === 'remote'} aria-pressed={tab === 'remote'} onClick={() => setTab('remote')}>{t('Remote')}</button>
-            <button type="button" role="tab" aria-selected={tab === 'apps'} aria-pressed={tab === 'apps'} onClick={() => setTab('apps')}>{t('Apps & inputs')}</button>
-          </div>
-          {tab === 'remote' ? (
-            <div class="remote">
-              <div class="dpad">
-                {btn('UP', 'Up', 'up')}{btn('LEFT', 'Left', 'left')}
-                <button type="button" class="ok" onClick={() => { buzz(); void act('button', 'ENTER'); }}>{t('OK')}</button>
-                {btn('RIGHT', 'Right', 'right')}{btn('DOWN', 'Down', 'down')}
-              </div>
-              <div class="remote-side">
-                <div class="rocker"><span>CH</span>{btn('CHANNELUP', t('Channel up'), 'up')}{btn('CHANNELDOWN', t('Channel down'), 'down')}</div>
-              </div>
-              <div class="row-btns center">
-                {btn('BACK', t('Back'))}{btn('HOME', t('Home'))}{btn('MENU', t('Menu'))}{btn('INFO', t('Info'))}{btn('EXIT', t('Exit'))}
-              </div>
-            </div>
-          ) : (
-            <div class="apps">
-              {sources.length > 8 && <label class="search"><Icon name="search" size={18} /><input type="search" placeholder={t('Find an app')} aria-label={t('Find an app')} value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} /></label>}
-              <div class="app-grid">
-                {shown.map(src => (
-                  <button type="button" class="app-tile" aria-pressed={src === current} onClick={() => { buzz(); void act('source', src); }}>
-                    <span class="app-mono">{src.replace(/[^A-Za-z0-9+]/g, '').slice(0, 2) || '•'}</span><span>{src}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </>
       )}
-      <InfoList labels={list(d.attrs.infoLabels)} values={list(d.attrs.infoValues)} title={t('TV details')} />
+      <MenuRows rows={rows} onPick={open} />
+      <Pop open={pop === 'remote'} title={t('Remote')} onClose={close}>
+        <div class="remote">
+          <div class="dpad">
+            {btn('UP', 'Up', 'up')}{btn('LEFT', 'Left', 'left')}
+            <button type="button" class="ok" onClick={() => { buzz(); void act('button', 'ENTER'); }}>{t('OK')}</button>
+            {btn('RIGHT', 'Right', 'right')}{btn('DOWN', 'Down', 'down')}
+          </div>
+          <div class="remote-side">
+            <div class="rocker"><span>CH</span>{btn('CHANNELUP', t('Channel up'), 'up')}{btn('CHANNELDOWN', t('Channel down'), 'down')}</div>
+          </div>
+          <div class="row-btns center">
+            {btn('BACK', t('Back'))}{btn('HOME', t('Home'))}{btn('MENU', t('Menu'))}{btn('INFO', t('Info'))}{btn('EXIT', t('Exit'))}
+          </div>
+        </div>
+      </Pop>
+      <Pop open={pop === 'apps'} title={t('Apps & inputs')} onClose={close} done={false}>
+        <div class="apps">
+          {sources.length > 8 && <label class="search"><Icon name="search" size={18} /><input type="search" placeholder={t('Find an app')} aria-label={t('Find an app')} value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} /></label>}
+          <div class="app-grid">
+            {shown.map(src => (
+              <button type="button" class="app-tile" aria-pressed={src === current} onClick={() => { buzz(); void act('source', src); close(); }}>
+                <span class="app-mono">{src.replace(/[^A-Za-z0-9+]/g, '').slice(0, 2) || '•'}</span><span>{src}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </Pop>
+      <Pop open={pop === 'info'} title={t('TV details')} onClose={close} done={false}>
+        <InfoList labels={infoLabels} values={list(d.attrs.infoValues)} />
+      </Pop>
     </>
   );
 }
 
-/** A tidy, collapsible list of read-only facts about a device. */
-function InfoList({ labels, values, title }: { labels: string[]; values: string[]; title: string }) {
+/** A tidy list of read-only facts about a device. */
+function InfoList({ labels, values }: { labels: string[]; values: string[] }) {
   if (!labels.length) return null;
   return (
-    <details class="info-list">
-      <summary>{title}<Icon name="chevron" size={16} /></summary>
+    <div class="info-list">
       <dl>{labels.map((l, i) => <div><dt>{t(l)}</dt><dd>{t(cap(values[i] ?? '')).replace(/\bTv\b/g, 'TV')}</dd></div>)}</dl>
-    </details>
+    </div>
   );
 }
 
@@ -280,12 +321,17 @@ const MEDIA_ICON: Record<string, [string, string]> = { previous: ['prev', 'Previ
 function PcDetail({ d }: { d: DeviceView }) {
   const { act, busy } = useAct(d.id);
   const [confirm, setConfirm] = useState<string | null>(null);
+  const { pop, open, close } = usePop<'open' | 'power'>();
   const owner = view.value?.role === 'owner';
   const online = d.state !== 'off' && d.state !== 'unavailable';
   const apps = list(d.attrs.apps), appLabels = list(d.attrs.appLabels), other = list(d.attrs.other), otherLabels = list(d.attrs.otherLabels);
   const media = list(d.attrs.media), power = list(d.attrs.power);
   const gpu = n(d.attrs.gpu), vram = n(d.attrs.vram);
   const np = nowPlaying(d);
+  const rows: MenuRow[] = [];
+  if (online && (apps.length || other.length)) rows.push({ id: 'open', icon: 'pc', label: t('Open on the PC'), value: appLabels.slice(0, 3).join(', ') || t('Apps and folders') });
+  if (online && owner && power.length) rows.push({ id: 'power', icon: 'power', label: t('Power'), value: power.map(p => t(POWER_LABEL[p] ?? p)).join(', ') });
+  const closePower = () => { setConfirm(null); close(); };
   return (
     <>
       <div class="stats">
@@ -301,44 +347,38 @@ function PcDetail({ d }: { d: DeviceView }) {
       ) : null}
       {online && (
         <>
-          <h3 class="sheet-sub">{t('Playing on the PC')}</h3>
-          <div class="pc-now"><b>{np.title ?? t('Nothing playing')}</b>{np.line2 && <span>{np.line2}</span>}</div>
+          <div class="pc-now"><small>{t('Playing on the PC')}</small><b>{np.title ?? t('Nothing playing')}</b>{np.line2 && <span>{np.line2}</span>}</div>
           {media.length > 0 ? (
             <div class="transport wide">{['previous', 'play_pause', 'next', ...(n(d.attrs.volume) === null ? ['volume_down', 'mute', 'volume_up'] : [])].filter(k => media.includes(k)).map(k => (
               <IconButton icon={MEDIA_ICON[k][0]} label={t(MEDIA_ICON[k][1])} primary={k === 'play_pause'} disabled={busy} onClick={() => { buzz(); void act('media', k); }} />
             ))}</div>
           ) : <Transport d={d} act={act} busy={busy} />}
           <Volume d={d} act={act} />
-          {apps.length > 0 && (
-            <>
-              <h3 class="sheet-sub">{t('Open on the PC')}</h3>
-              <div class="app-grid">{apps.map((a, i) => (
-                <button type="button" class="app-tile" disabled={busy} onClick={() => { buzz(); void act('open', a); }}>
-                  <span class="app-mono">{(appLabels[i] ?? '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2)}</span><span>{appLabels[i]}</span>
-                </button>
-              ))}</div>
-            </>
-          )}
-          {other.length > 0 && <div class="row-btns">{other.map((o, i) => <button type="button" class="pill small" disabled={busy} onClick={() => void act('open', o)}>{t(otherLabels[i] ?? o)}</button>)}</div>}
-          {owner && power.length > 0 && (
-            <>
-              <h3 class="sheet-sub">{t('Power')}</h3>
-              {confirm ? (
-                <div class="confirm">
-                  <p>{t(POWER_LABEL[confirm] ?? confirm)}: {t('are you sure? Unsaved work on the PC may be lost.')}</p>
-                  <div class="row-btns end">
-                    <button type="button" class="pill" onClick={() => setConfirm(null)}>{t('Cancel')}</button>
-                    <button type="button" class="pill danger" disabled={busy} onClick={async () => { buzz(); if (await act('power', { key: confirm, confirmed: true })) setConfirm(null); }}>{t('Yes')}, {t(POWER_LABEL[confirm] ?? confirm).toLowerCase()}</button>
-                  </div>
-                </div>
-              ) : (
-                <div class="row-btns">{power.map(p => <button type="button" class="pill" onClick={() => setConfirm(p)}><Icon name={p === 'sleep' ? 'moon' : 'power'} size={18} />{t(POWER_LABEL[p] ?? p)}</button>)}</div>
-              )}
-            </>
-          )}
         </>
       )}
+      <MenuRows rows={rows} onPick={open} />
       {!online && <p class="hint">{t('The PC is off or asleep. Turn it on at the PC itself.')}</p>}
+      <Pop open={pop === 'open'} title={t('Open on the PC')} onClose={close} done={false}>
+        {apps.length > 0 && <div class="app-grid">{apps.map((a, i) => (
+          <button type="button" class="app-tile" disabled={busy} onClick={() => { buzz(); void act('open', a); close(); }}>
+            <span class="app-mono">{(appLabels[i] ?? '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2)}</span><span>{appLabels[i]}</span>
+          </button>
+        ))}</div>}
+        {other.length > 0 && <div class="row-btns">{other.map((o, i) => <button type="button" class="pill small" disabled={busy} onClick={() => { void act('open', o); close(); }}>{t(otherLabels[i] ?? o)}</button>)}</div>}
+      </Pop>
+      <Pop open={pop === 'power'} title={t('Power')} onClose={closePower} done={false}>
+        {confirm ? (
+          <div class="confirm">
+            <p>{t(POWER_LABEL[confirm] ?? confirm)}: {t('are you sure? Unsaved work on the PC may be lost.')}</p>
+            <div class="row-btns end">
+              <button type="button" class="pill" onClick={() => setConfirm(null)}>{t('Cancel')}</button>
+              <button type="button" class="pill danger" disabled={busy} onClick={async () => { buzz(); if (await act('power', { key: confirm, confirmed: true })) closePower(); }}>{t('Yes')}, {t(POWER_LABEL[confirm] ?? confirm).toLowerCase()}</button>
+            </div>
+          </div>
+        ) : (
+          <div class="row-btns">{power.map(p => <button type="button" class="pill" onClick={() => setConfirm(p)}><Icon name={p === 'sleep' ? 'moon' : 'power'} size={18} />{t(POWER_LABEL[p] ?? p)}</button>)}</div>
+        )}
+      </Pop>
     </>
   );
 }
@@ -347,11 +387,16 @@ function ConsoleDetail({ d }: { d: DeviceView }) {
   const { act, busy } = useAct(d.id);
   const reachable = d.state !== 'unreachable';
   const [power, setPower] = useOptimistic(isOn(d));
+  const { pop, open, close } = usePop<'pad' | 'info'>();
   const gamer = s(d.attrs.gamer), game = s(d.attrs.game), presence = s(d.attrs.presence);
   const np = nowPlaying(d);
   const press = (b: string) => { buzz(); void act('button', b); };
   const pad = (b: string, label: string, icon: string) => <IconButton icon={icon} label={t(label)} disabled={busy} onClick={() => press(b)} />;
   const face = (b: string, cls: string) => <button type="button" class={`face ${cls}`} aria-label={b} disabled={busy} onClick={() => press(b)}>{b}</button>;
+  const infoLabels = list(d.attrs.infoLabels);
+  const rows: MenuRow[] = [];
+  if (reachable && power && d.attrs.canRemote === true) rows.push({ id: 'pad', icon: 'gamepad', label: t('Controller'), value: t('Arrows, A B X Y and the Xbox button') });
+  if (infoLabels.length) rows.push({ id: 'info', icon: 'info', label: t('Xbox details'), value: `${infoLabels.length} ${t('facts')}` });
   return (
     <>
       {reachable ? (
@@ -378,28 +423,28 @@ function ConsoleDetail({ d }: { d: DeviceView }) {
             </div>
           )}
           <Transport d={d} act={act} busy={busy} />
-          {d.attrs.canRemote === true && (
-            <>
-              <h3 class="sheet-sub">{t('Controller')}</h3>
-              <div class="pad-layout">
-                <div class="dpad">
-                  {pad('Up', 'Up', 'up')}{pad('Left', 'Left', 'left')}
-                  <span class="dpad-hub" aria-hidden="true" />
-                  {pad('Right', 'Right', 'right')}{pad('Down', 'Down', 'down')}
-                </div>
-                <div class="faces">{face('Y', 'y')}{face('X', 'x')}{face('B', 'b')}{face('A', 'a')}</div>
-              </div>
-              <div class="row-btns center">
-                <button type="button" class="pill small" disabled={busy} onClick={() => press('Nexus')}><Icon name="gamepad" size={16} />{t('Xbox button')}</button>
-                <button type="button" class="pill small" disabled={busy} onClick={() => press('View')}>{t('View')}</button>
-                <button type="button" class="pill small" disabled={busy} onClick={() => press('Menu')}>{t('Menu')}</button>
-              </div>
-            </>
-          )}
         </>
       )}
       {reachable && !power && <p class="hint">{consoleStatus(d)}</p>}
-      <InfoList labels={list(d.attrs.infoLabels)} values={list(d.attrs.infoValues)} title={t('Xbox details')} />
+      <MenuRows rows={rows} onPick={open} />
+      <Pop open={pop === 'pad'} title={t('Controller')} onClose={close}>
+        <div class="pad-layout">
+          <div class="dpad">
+            {pad('Up', 'Up', 'up')}{pad('Left', 'Left', 'left')}
+            <span class="dpad-hub" aria-hidden="true" />
+            {pad('Right', 'Right', 'right')}{pad('Down', 'Down', 'down')}
+          </div>
+          <div class="faces">{face('Y', 'y')}{face('X', 'x')}{face('B', 'b')}{face('A', 'a')}</div>
+        </div>
+        <div class="row-btns center">
+          <button type="button" class="pill small" disabled={busy} onClick={() => press('Nexus')}><Icon name="gamepad" size={16} />{t('Xbox button')}</button>
+          <button type="button" class="pill small" disabled={busy} onClick={() => press('View')}>{t('View')}</button>
+          <button type="button" class="pill small" disabled={busy} onClick={() => press('Menu')}>{t('Menu')}</button>
+        </div>
+      </Pop>
+      <Pop open={pop === 'info'} title={t('Xbox details')} onClose={close} done={false}>
+        <InfoList labels={infoLabels} values={list(d.attrs.infoValues)} />
+      </Pop>
     </>
   );
 }
@@ -571,6 +616,7 @@ function OvenDetail({ d }: { d: DeviceView }) {
   const [temp, setTemp] = useState(Math.min(max, Math.max(min, 180)));
   const [minutes, setMinutes] = useState(20);
   const [confirm, setConfirm] = useState(false);
+  const [setup, setSetup] = useState(false);
   useEffect(() => { if (running) setConfirm(false); }, [running]);
   const progress = n(d.attrs.progress);
   const finish = s(d.attrs.finish);
@@ -590,15 +636,17 @@ function OvenDetail({ d }: { d: DeviceView }) {
         </>
       ) : (
         <>
-          <h3 class="sheet-sub">{t('Programme')}</h3>
-          <div class="chips">{programs.map((p, i) => <button type="button" class="chip" aria-pressed={p === program} onClick={() => { setProgram(p); setConfirm(false); }}>{labels[i] ?? p}</button>)}</div>
-          <Range label={t('Temperature')} unit="°C" value={temp} min={min} max={max} step={5} onCommit={v => { setTemp(v); setConfirm(false); }} />
-          <div class="stepper-row">
-            <span>{t('Time')}</span>
-            <IconButton icon="minus" label={t('Less time')} disabled={minutes <= 5} onClick={() => { setMinutes(m => Math.max(5, m - 5)); setConfirm(false); }} />
-            <b>{minutes} min</b>
-            <IconButton icon="plus" label={t('More time')} disabled={minutes >= 240} onClick={() => { setMinutes(m => Math.min(240, m + 5)); setConfirm(false); }} />
-          </div>
+          <MenuRows rows={[{ id: 'setup', icon: 'oven', label: t('Programme'), value: `${label} · ${temp}°C · ${minutes} min` }]} onPick={() => { setConfirm(false); setSetup(true); }} />
+          <Pop open={setup} title={t('Programme')} onClose={() => setSetup(false)}>
+            <div class="chips">{programs.map((p, i) => <button type="button" class="chip" aria-pressed={p === program} onClick={() => setProgram(p)}>{labels[i] ?? p}</button>)}</div>
+            <Range label={t('Temperature')} unit="°C" value={temp} min={min} max={max} step={5} onCommit={v => setTemp(v)} />
+            <div class="stepper-row">
+              <span>{t('Time')}</span>
+              <IconButton icon="minus" label={t('Less time')} disabled={minutes <= 5} onClick={() => setMinutes(m => Math.max(5, m - 5))} />
+              <b>{minutes} min</b>
+              <IconButton icon="plus" label={t('More time')} disabled={minutes >= 240} onClick={() => setMinutes(m => Math.min(240, m + 5))} />
+            </div>
+          </Pop>
           {d.attrs.blocker && <p class="notice"><Icon name="lock" size={16} />{t(String(d.attrs.blocker))}</p>}
           {!confirm ? (
             <button type="button" class="pill primary wide" disabled={!d.attrs.ready} onClick={() => setConfirm(true)}><Icon name="play" size={18} />{t('Start')}…</button>
@@ -632,7 +680,7 @@ function OvenDashDetail({ d }: { d: DeviceView }) {
   const [preheat, setPreheat] = useState(d.attrs.defPreheat === true);
   const [allModes, setAllModes] = useState(false);
   const [ask, setAsk] = useState<{ action: string; value: Record<string, unknown>; text: string } | null>(null);
-  const [tab, setTab] = useState<'quick' | 'own'>('quick');
+  const { pop, open, close } = usePop<'quick' | 'own'>();
   useEffect(() => { if (running) setAsk(null); }, [running]);
   const mw = mode.startsWith('Microwave');
   const progress = n(d.attrs.progress);
@@ -687,14 +735,13 @@ function OvenDashDetail({ d }: { d: DeviceView }) {
             </div>
           ) : (
             <>
-              <div class="segmented" role="tablist">
-                <button type="button" role="tab" aria-selected={tab === 'quick'} aria-pressed={tab === 'quick'} onClick={() => setTab('quick')}>{t('Quick start')}</button>
-                <button type="button" role="tab" aria-selected={tab === 'own'} aria-pressed={tab === 'own'} onClick={() => setTab('own')}>{t('Your own settings')}</button>
-              </div>
-              {tab === 'quick' ? (
-                <>
+              <MenuRows rows={[
+                { id: 'quick', icon: 'star', label: t('Quick start'), value: [...presetNames.map(x => t(x)), ...recipeNames].slice(0, 3).join(', ') || t('Presets') },
+                { id: 'own', icon: 'thermo', label: t('Your own settings'), value: `${t(mode)}${mw ? '' : ` · ${temp}°C`}${minutes > 0 ? ` · ${minutes} min` : ''}` },
+              ]} onPick={open} />
+              <Pop open={pop === 'quick'} title={t('Quick start')} onClose={close} done={false}>
                   <div class="recipe-grid">{presets.map((p, i) => (
-                    <button type="button" class="recipe" disabled={!d.attrs.ready} onClick={() => setAsk({ action: 'preset', value: { id: p }, text: `${t('Start')} ${t(presetNames[i])}: ${presetLines[i]}?` })}>
+                    <button type="button" class="recipe" disabled={!d.attrs.ready} onClick={() => { close(); setAsk({ action: 'preset', value: { id: p }, text: `${t('Start')} ${t(presetNames[i])}: ${presetLines[i]}?` }); }}>
                       <b>{t(presetNames[i])}</b><span>{presetLines[i]}</span>
                     </button>
                   ))}</div>
@@ -702,15 +749,14 @@ function OvenDashDetail({ d }: { d: DeviceView }) {
                     <>
                       <h3 class="sheet-sub">{t('Cookbook')}</h3>
                       <div class="recipe-grid">{slots.map((sl, i) => (
-                        <button type="button" class="recipe mine" disabled={!d.attrs.ready} onClick={() => setAsk({ action: 'recipe', value: { slot: Number(sl) }, text: `${t('Start')} ${recipeNames[i]}: ${recipeLines[i]}?` })}>
+                        <button type="button" class="recipe mine" disabled={!d.attrs.ready} onClick={() => { close(); setAsk({ action: 'recipe', value: { slot: Number(sl) }, text: `${t('Start')} ${recipeNames[i]}: ${recipeLines[i]}?` }); }}>
                           <b>{recipeNames[i]}</b><span>{recipeLines[i]}</span>
                         </button>
                       ))}</div>
                     </>
                   )}
-                </>
-              ) : (
-                <>
+              </Pop>
+              <Pop open={pop === 'own'} title={t('Your own settings')} onClose={close} done={false}>
                   <div class="chips">
                     {shown.map(m => <button type="button" class="chip" aria-pressed={m === mode} onClick={() => setMode(m)}>{t(m)}</button>)}
                     {modes.length > shown.length && !allModes && <button type="button" class="chip" onClick={() => setAllModes(true)}>{t('More modes')}…</button>}
@@ -725,10 +771,10 @@ function OvenDashDetail({ d }: { d: DeviceView }) {
                   {!mw && <div class="toggle-row"><span>{t('Preheat first')}<small>{t('Heats up, then you press “food is in”.')}</small></span><Toggle on={preheat} label={t('Preheat first')} onFlip={setPreheat} /></div>}
                   <button type="button" class="pill primary wide" disabled={!d.attrs.ready} onClick={() => {
                     const mins = mw ? Math.max(1, minutes) : minutes;
+                    close();
                     setAsk({ action: 'start', value: { mode, temperature: temp, minutes: mins, preheat: preheat && !mw }, text: `${t('Start')} ${t(mode)}${mw ? '' : ` ${t('at')} ${temp}°C`}${mins > 0 ? ` ${t('for')} ${mins} min` : ''}${preheat && !mw ? `, ${t('preheat first')}` : ''}?` });
                   }}><Icon name="play" size={18} />{preheat && !mw ? t('Preheat') : t('Start')}…</button>
-                </>
-              )}
+              </Pop>
             </>
           )}
         </>
@@ -801,9 +847,13 @@ function PrinterDetail({ d }: { d: DeviceView }) {
     return <>{a}°{b && Math.abs(b - a) > 2 ? <small class="to"> → {b}°</small> : null}</>;
   };
   const done = left ? clock(new Date(Date.now() + n(d.attrs.left)! * 1000).toISOString()) : null;
+  const { pop, open, close } = usePop<'camera' | 'temps'>();
+  const deg = (v: unknown) => (n(v) !== null ? `${n(v)}°` : '–');
+  const rows: MenuRow[] = [];
+  if (d.attrs.camera === true) rows.push({ id: 'camera', icon: 'camera', label: t('Camera'), value: t('See the print bed') });
+  rows.push({ id: 'temps', icon: 'thermo', label: t('Temperatures'), value: `${t('Nozzle')} ${deg(d.attrs.nozzle)} · ${t('Bed')} ${deg(d.attrs.bed)}` });
   return (
     <>
-      {d.attrs.camera === true && <Snapshot id={d.id} />}
       <div class="stats">
         <div><small>{t('Status')}</small><b>{printStatusText(d)}</b></div>
         {active && left && <div><small>{t('Time left')}</small><b>{left}</b></div>}
@@ -814,11 +864,17 @@ function PrinterDetail({ d }: { d: DeviceView }) {
         <div class="progress"><div class="bar"><i style={{ width: `${pct}%` }} /></div>
           <div class="times"><span>{pct}%</span><span>{n(d.attrs.layer) !== null && n(d.attrs.layers) ? `${t('Layer')} ${n(d.attrs.layer)} / ${n(d.attrs.layers)}` : ''}</span></div></div>
       )}
-      <div class="stats">
-        <div><small>{t('Nozzle')}</small><b>{temp(d.attrs.nozzle, d.attrs.nozzleTarget)}</b></div>
-        <div><small>{t('Bed')}</small><b>{temp(d.attrs.bed, d.attrs.bedTarget)}</b></div>
-        {n(d.attrs.chamber) !== null && <div><small>{t('Inside')}</small><b>{n(d.attrs.chamber)}°</b></div>}
-      </div>
+      <MenuRows rows={rows} onPick={open} />
+      <Pop open={pop === 'camera'} title={t('Camera')} onClose={close} done={false}>
+        {pop === 'camera' && <Snapshot id={d.id} />}
+      </Pop>
+      <Pop open={pop === 'temps'} title={t('Temperatures')} onClose={close} done={false}>
+        <div class="stats">
+          <div><small>{t('Nozzle')}</small><b>{temp(d.attrs.nozzle, d.attrs.nozzleTarget)}</b></div>
+          <div><small>{t('Bed')}</small><b>{temp(d.attrs.bed, d.attrs.bedTarget)}</b></div>
+          {n(d.attrs.chamber) !== null && <div><small>{t('Inside')}</small><b>{n(d.attrs.chamber)}°</b></div>}
+        </div>
+      </Pop>
       {s(d.attrs.filament) && d.attrs.filament !== 'normal' && <p class="notice"><Icon name="drop" size={16} />{t('Filament')}: {cap(String(d.attrs.filament))}</p>}
       {d.attrs.light !== null && d.attrs.light !== undefined && (
         <div class="row-line"><span>{t('Printer light')}</span><Toggle on={light} label={t('Printer light')} onFlip={v => { setLight(v); void act('light', v); }} /></div>
