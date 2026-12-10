@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveSiblings, dishwasherView, printerView, planPrinter, programName, DISHWASHER_ROLES, PRINTER_ROLES } from '../server/devices/appliances.ts';
+import { vacuumView, planVacuum, resolveVacuum, VACUUM_ROLES } from '../server/devices/appliances.ts';
 import type { EntityState } from '../server/ha/client.ts';
 
 const st = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): EntityState => ({ entity_id, state, attributes });
@@ -55,4 +56,55 @@ test('printer view and controls', () => {
   assert.throws(() => planPrinter(parts, get, 'resume', undefined, true), /no such button/);
   assert.throws(() => planPrinter(parts, getter([st('sensor.p_print_status', 'idle')]), 'pause', undefined, true), /not printing/);
   assert.throws(() => planPrinter(parts, get, 'home', undefined, true), /not allowed/);
+});
+
+test('vacuum: siblings by device, live view and the select actions', () => {
+  const rows = [
+    { entity_id: 'vacuum.robo', device_id: 'v1' }, { entity_id: 'sensor.robo_battery', device_id: 'v1' }, { entity_id: 'sensor.robo_status', device_id: 'v1' },
+    { entity_id: 'sensor.robo_cleaning_progress', device_id: 'v1' }, { entity_id: 'sensor.robo_cleaning_area', device_id: 'v1' }, { entity_id: 'sensor.robo_total_cleaning_area', device_id: 'v1' },
+    { entity_id: 'sensor.robo_current_room', device_id: 'v1' }, { entity_id: 'sensor.robo_filter_time_left', device_id: 'v1' }, { entity_id: 'sensor.robo_sensor_time_left', device_id: 'v1' },
+    { entity_id: 'sensor.robo_main_brush_time_left', device_id: 'v1' }, { entity_id: 'sensor.robo_dock_dock_error', device_id: 'v1' },
+    { entity_id: 'select.living_room_robo_cleaning_mode', device_id: 'v1' }, { entity_id: 'select.robo_mop_intensity', device_id: 'v1' },
+    { entity_id: 'binary_sensor.robo_dock_dirty_water_box', device_id: 'v1' }, { entity_id: 'image.robo_map_0', device_id: 'v1' },
+    { entity_id: 'sensor.other_battery', device_id: 'x' },
+  ];
+  const p = resolveSiblings('vacuum.robo', rows, VACUUM_ROLES)!;
+  assert.equal(p.parts.area, 'sensor.robo_cleaning_area');
+  assert.equal(p.parts.sensors, 'sensor.robo_sensor_time_left');
+  assert.equal(p.parts.mainBrush, 'sensor.robo_main_brush_time_left');
+  assert.equal(p.parts.battery, 'sensor.robo_battery');
+  const states: Record<string, { state: string; attributes?: Record<string, unknown> }> = {
+    'vacuum.robo': { state: 'cleaning' }, 'sensor.robo_battery': { state: '88' }, 'sensor.robo_cleaning_progress': { state: '73' },
+    'sensor.robo_cleaning_area': { state: '25.14' }, 'sensor.robo_current_room': { state: 'Kitchen' }, 'sensor.robo_filter_time_left': { state: '55.05' },
+    'sensor.robo_sensor_time_left': { state: '-103.9' }, 'sensor.robo_dock_dock_error': { state: 'waste_water_tank_full' },
+    'select.living_room_robo_cleaning_mode': { state: 'vac_and_mop', attributes: { options: ['vacuum', 'vac_and_mop', 'mop', 'custom', 'smart_mode'] } },
+    'select.robo_mop_intensity': { state: 'medium', attributes: { options: ['off', 'low', 'medium', 'high', 'custom'] } },
+    'binary_sensor.robo_dock_dirty_water_box': { state: 'on' }, 'image.robo_map_0': { state: '2026-12-10T08:00:00Z' },
+  };
+  const get = (id: string) => (states[id] ? { entity_id: id, attributes: {}, ...states[id] } : undefined);
+  const v = vacuumView(p, get);
+  assert.equal(v.progress, 73);
+  assert.equal(v.cleanArea, 25.1);
+  assert.equal(v.room, 'Kitchen');
+  assert.deepEqual(v.modes, ['vacuum', 'vac_and_mop', 'mop']);
+  assert.deepEqual(v.mopLevels, ['low', 'medium', 'high']);
+  assert.deepEqual(v.errors, ['waste_water_tank_full']);
+  assert.deepEqual(v.tanks, ['dirty']);
+  assert.deepEqual(v.care, ['filter:55', 'sensors:-104']);
+  assert.equal(v.map, true);
+  assert.deepEqual(planVacuum(p, get, 'mode', 'mop'), { domain: 'select', service: 'select_option', data: { entity_id: 'select.living_room_robo_cleaning_mode', option: 'mop' } });
+  assert.throws(() => planVacuum(p, get, 'mode', 'custom'));
+  assert.throws(() => planVacuum(p, get, 'mop', 'off'));
+  assert.throws(() => planVacuum(p, get, 'other', 'x'));
+});
+
+test('vacuum: the dock’s own device is folded in by name', () => {
+  const rows = [
+    { entity_id: 'vacuum.robo', device_id: 'v1' }, { entity_id: 'sensor.robo_battery', device_id: 'v1' },
+    { entity_id: 'sensor.robo_dock_dock_error', device_id: 'dock' }, { entity_id: 'binary_sensor.robo_dock_dirty_water_box', device_id: 'dock' },
+    { entity_id: 'sensor.other_dock_dock_error', device_id: 'other' },
+  ];
+  const p = resolveVacuum('vacuum.robo', rows)!;
+  assert.equal(p.parts.dockError, 'sensor.robo_dock_dock_error');
+  assert.equal(p.parts.dirtyTank, 'binary_sensor.robo_dock_dirty_water_box');
 });

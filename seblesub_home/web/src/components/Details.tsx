@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'preact/hooks';
+import type { ComponentChildren } from 'preact';
 import type { DeviceView } from '../types.ts';
 import { Icon, TYPE_ICON } from '../icons.tsx';
 import { Sheet, Toggle, Range, IconButton, useAct, useOptimistic } from '../ui.tsx';
 import { openDevice, findDevice, view, say } from '../store.ts';
 import { t } from '../i18n.ts';
 import { Art, Progress, nowPlaying } from './Media.tsx';
-import { cap, readingText, isOn, consoleStatus } from './DeviceCard.tsx';
+import { cap, readingText, isOn, consoleStatus, humane, VAC_STATUS, VAC_DETAIL } from './DeviceCard.tsx';
 
 const n = (v: unknown) => (typeof v === 'number' ? v : null);
 const s = (v: unknown) => (typeof v === 'string' ? v : null);
@@ -403,38 +404,140 @@ function ConsoleDetail({ d }: { d: DeviceView }) {
   );
 }
 
+const VAC_MODES: Record<string, [string, string]> = { vacuum: ['Vacuum', 'fan'], vac_and_mop: ['Vacuum & mop', 'sparkle'], mop: ['Mop', 'drop'] };
+const SUCTION: Record<string, string> = { quiet: 'Quiet', balanced: 'Balanced', standard: 'Standard', turbo: 'Turbo', strong: 'Strong', max: 'Max', max_plus: 'Max+', gentle: 'Gentle' };
+const CARE: Record<string, [string, number | null]> = { filter: ['Filter', 150], mainBrush: ['Main brush', 300], sideBrush: ['Side brush', 200], sensors: ['Sensors', 30], strainer: ['Dock strainer', null] };
+const TANKS: Record<string, string> = { dirty: 'Empty the dirty-water tank', clean: 'Refill the clean-water tank', robot: 'The robot’s water tank is low' };
+function ago(iso: string | null) {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return null;
+  const at = new Date(iso), today = new Date();
+  const days = Math.round((new Date(today.toDateString()).getTime() - new Date(at.toDateString()).getTime()) / 86_400_000);
+  const time = at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return days <= 0 ? `${t('today')} ${time}` : days === 1 ? `${t('yesterday')} ${time}` : at.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'short' });
+}
+
+function VacuumRing({ pct, tone, children }: { pct: number; tone: 'go' | 'ok' | 'low'; children: ComponentChildren }) {
+  const r = 54, c = 2 * Math.PI * r;
+  return (
+    <div class={`robo-ring robo-${tone}`}>
+      <svg viewBox="0 0 128 128" aria-hidden="true">
+        <circle class="track" cx="64" cy="64" r={r} />
+        <circle class="arc" cx="64" cy="64" r={r} stroke-dasharray={c} stroke-dashoffset={c * (1 - Math.max(0, Math.min(100, pct)) / 100)} />
+      </svg>
+      <div class="robo-ring-mid">{children}</div>
+    </div>
+  );
+}
+
+function VacuumMap({ id }: { id: string }) {
+  const [tick, setTick] = useState(() => Date.now());
+  const [ok, setOk] = useState(true);
+  useEffect(() => { const h = setInterval(() => setTick(Date.now()), 15000); return () => clearInterval(h); }, []);
+  if (!ok) return null;
+  return <div class="robo-map"><img src={`/api/camera/${encodeURIComponent(id)}?t=${tick}`} alt={t('Map of the house')} onError={() => setOk(false)} /></div>;
+}
+
 function VacuumDetail({ d }: { d: DeviceView }) {
   const { act, busy } = useAct(d.id);
-  const bat = n(d.attrs.battery);
-  const speeds = list(d.attrs.fanSpeeds);
+  const st = String(d.attrs.status ?? d.state);
+  const cleaning = st === 'cleaning', paused = st === 'paused', home = st === 'docked';
+  const bat = n(d.attrs.battery), pct = n(d.attrs.progress);
+  const speeds = list(d.attrs.fanSpeeds).filter(x => SUCTION[x]);
   const [speed, setSpeed] = useOptimistic(s(d.attrs.fanSpeed));
+  const modes = list(d.attrs.modes);
+  const [mode, setMode] = useOptimistic(s(d.attrs.mode));
+  const mops = list(d.attrs.mopLevels);
+  const [mop, setMop] = useOptimistic(s(d.attrs.mop));
   const areaIds = list(d.attrs.areaIds), areaNames = list(d.attrs.areaNames);
   const [picked, setPicked] = useState<string | null>(null);
+  const icons = new Map((view.value?.rooms ?? []).map(r => [r.name.toLowerCase(), r.icon]));
+  const warnings = [...list(d.attrs.tanks).map(k => t(TANKS[k] ?? k)), ...list(d.attrs.errors).map(e => humane(e))];
+  const detail = s(d.attrs.detail);
+  const title = t(home && detail && VAC_DETAIL[detail] ? VAC_DETAIL[detail] : VAC_STATUS[st] ?? humane(st));
+  const area = n(d.attrs.cleanArea), mins = n(d.attrs.cleanMinutes);
+  const facts = cleaning || paused
+    ? [s(d.attrs.room), area !== null ? `${area} m²` : null, mins !== null ? `${mins} min` : null]
+    : [ago(s(d.attrs.lastEnd)) ? `${t('Last clean')} ${ago(s(d.attrs.lastEnd))}` : null, area !== null && mins !== null ? `${area} m² · ${mins} min` : null];
+  const ringPct = (cleaning || paused) && pct !== null ? pct : bat ?? 0;
+  const tone = cleaning || paused ? 'go' : bat !== null && bat < 20 ? 'low' : 'ok';
+  const care = list(d.attrs.care).map(x => { const [k, h] = x.split(':'); return { k, h: Number(h) }; }).filter(x => CARE[x.k]);
   return (
-    <>
-      <div class="stats">
-        <div><small>{t('Status')}</small><b>{cap(s(d.attrs.status) ?? d.state)}</b></div>
-        {bat !== null && <div><small>{t('Battery')}</small><b>{bat}%</b><span class="meter"><i style={{ width: `${bat}%` }} /></span></div>}
+    <div class="robo">
+      {warnings.map(w => <p class="notice robo-warn" key={w}><Icon name="alert" size={18} />{w}</p>)}
+      <div class={`robo-hero${cleaning ? ' busy' : ''}`}>
+        <VacuumRing pct={ringPct} tone={tone}>
+          <span class="robo-bot"><Icon name="robot" size={34} /></span>
+          <b>{ringPct}%</b>
+          <small>{cleaning || paused ? t('done') : t('Battery')}</small>
+        </VacuumRing>
+        <div class="robo-text">
+          <b>{title}</b>
+          {facts.filter(Boolean).map(f => <span key={f}>{f}</span>)}
+          {(cleaning || paused) && bat !== null && <span class="robo-batt"><span class="cell"><i style={{ width: `${bat}%` }} /></span>{bat}%</span>}
+        </div>
       </div>
-      <div class="big-actions">
-        <button type="button" class="action-tile primary" disabled={busy} onClick={() => { buzz(); void act('start'); }}><Icon name="play" />{t('Start')}</button>
-        <button type="button" class="action-tile" disabled={busy} onClick={() => void act('pause')}><Icon name="pause" />{t('Pause')}</button>
-        <button type="button" class="action-tile" disabled={busy} onClick={() => void act('return_to_base')}><Icon name="dock" />{t('Dock')}</button>
+      {d.attrs.map === true && <VacuumMap id={d.id} />}
+      <div class="big-actions robo-actions">
+        {cleaning
+          ? <button type="button" class="action-tile primary" disabled={busy} onClick={() => { buzz(); void act('pause'); }}><Icon name="pause" />{t('Pause')}</button>
+          : <button type="button" class="action-tile primary" disabled={busy} onClick={() => { buzz(); void act('start'); }}><Icon name="play" />{t(paused ? 'Carry on' : 'Clean everything')}</button>}
+        <button type="button" class="action-tile" disabled={busy || home} onClick={() => void act('return_to_base')}><Icon name="dock" />{t('Dock')}</button>
         <button type="button" class="action-tile" disabled={busy} onClick={() => void act('locate')}><Icon name="search" />{t('Find it')}</button>
       </div>
-      {speeds.length > 0 && (
-        <>
+      {modes.length > 1 && (
+        <section class="robo-sec">
+          <h3 class="sheet-sub">{t('How to clean')}</h3>
+          <div class="robo-modes">{modes.map(m => (
+            <button type="button" key={m} aria-pressed={mode === m} disabled={busy} onClick={() => { buzz(); setMode(m); void act('mode', m); }}>
+              <Icon name={VAC_MODES[m]?.[1] ?? 'dot'} size={24} /><span>{t(VAC_MODES[m]?.[0] ?? humane(m))}</span>
+            </button>
+          ))}</div>
+        </section>
+      )}
+      {speeds.length > 0 && mode !== 'mop' && (
+        <section class="robo-sec">
           <h3 class="sheet-sub">{t('Suction')}</h3>
-          <div class="chips">{speeds.map(x => <button type="button" class="chip" aria-pressed={speed === x} onClick={() => { setSpeed(x); void act('fan_speed', x); }}>{cap(x)}</button>)}</div>
-        </>
+          <div class="segmented robo-levels">{speeds.map(x => <button type="button" key={x} aria-pressed={speed === x} onClick={() => { setSpeed(x); void act('fan_speed', x); }}>{t(SUCTION[x])}</button>)}</div>
+        </section>
+      )}
+      {mops.length > 0 && mode !== 'vacuum' && (
+        <section class="robo-sec">
+          <h3 class="sheet-sub">{t('Mop water')}</h3>
+          <div class="segmented robo-levels">{mops.map(x => <button type="button" key={x} aria-pressed={mop === x} onClick={() => { setMop(x); void act('mop', x); }}>{t(cap(x))}</button>)}</div>
+        </section>
       )}
       {areaIds.length > 0 && (
-        <>
+        <section class="robo-sec">
           <h3 class="sheet-sub">{t('Clean one room')}</h3>
-          <div class="chips">{areaIds.map((id, i) => <button type="button" class="chip" aria-pressed={picked === id} disabled={busy} onClick={() => { buzz(); setPicked(id); void act('clean_area', id).then(ok => { if (ok) say(`${t('Cleaning')} ${areaNames[i] ?? id}`); else setPicked(null); }); }}>{areaNames[i] ?? id}</button>)}</div>
-        </>
+          <div class="robo-rooms">{areaIds.map((id, i) => {
+            const name = areaNames[i] ?? id;
+            return (
+              <button type="button" key={id} class="robo-room" aria-pressed={picked === id} disabled={busy} onClick={() => { buzz(); setPicked(id); void act('clean_area', id).then(ok => { if (ok) say(`${t('Cleaning')} ${name}`); else setPicked(null); }); }}>
+                <span class="robo-room-icon"><Icon name={icons.get(name.toLowerCase()) ?? 'home'} size={22} /></span>
+                <span>{name}</span>
+                {picked === id && <Icon name="check" size={16} />}
+              </button>
+            );
+          })}</div>
+        </section>
       )}
-    </>
+      {care.length > 0 && (
+        <section class="robo-sec">
+          <h3 class="sheet-sub">{t('Care')}</h3>
+          <ul class="robo-care">{care.map(({ k, h }) => {
+            const [label, life] = CARE[k];
+            const due = h <= 0, soon = !due && h < 10;
+            return (
+              <li key={k} class={due ? 'due' : soon ? 'soon' : ''}>
+                <span>{t(label)}</span>
+                {life ? <span class="meter"><i style={{ width: `${Math.max(3, Math.min(100, (h / life) * 100))}%` }} /></span> : <span />}
+                <b>{due ? t('Clean or replace') : `${h} ${t('h left')}`}</b>
+              </li>
+            );
+          })}</ul>
+        </section>
+      )}
+    </div>
   );
 }
 

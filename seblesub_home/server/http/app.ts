@@ -8,14 +8,14 @@ import type { HaClient, EntityState, EntityInfo } from '../ha/client.ts';
 import { PupUnavailable, type PupClient, type PupThreads } from '../pup/client.ts';
 import { planAction, ActionError } from '../devices/adapters.ts';
 import { resolveOven, ovenView, planOven, type OvenParts } from '../devices/oven.ts';
-import { resolveSiblings, dishwasherView, printerView, planPrinter, DISHWASHER_ROLES, PRINTER_ROLES, isAppliance, type Parts } from '../devices/appliances.ts';
+import { resolveSiblings, resolveVacuum, dishwasherView, printerView, planPrinter, vacuumView, planVacuum, DISHWASHER_ROLES, PRINTER_ROLES, isAppliance, type Parts } from '../devices/appliances.ts';
 import { readFile } from 'node:fs/promises';
 import { join, normalize, extname, sep } from 'node:path';
 import { Alarms, wakeCalls } from '../devices/alarm.ts';
 import { adaptiveFor, lightingItems, lightingView, type LightingItem } from '../devices/lighting.ts';
 import { resolveExtras, extrasEntities, homeExtras, ringActive, cameraList, parseItems, type Extras } from '../devices/extras.ts';
 import { resolveAndroidRemote, androidAppName, planAndroid, ANDROID_APPS, ANDROID_INPUTS, resolveTvLink, tvLinkAttrs, resolvePc, resolveConsole, consoleAttrs, planConsole, type ConsoleParts, pcAttrs, planPc, resolveRoomClimate, climateView, type TvLink, type PcParts, type RoomClimate } from '../devices/links.ts';
-import type { DeviceView } from '../devices/adapters.ts';
+import type { DeviceView, AttrValue } from '../devices/adapters.ts';
 import { buildView, type PupState } from '../devices/view.ts';
 import { areasOf, canCleanArea } from '../devices/areas.ts';
 import { resolveMusic, musicPlayers, searchResults, libraryItems, isMusicUri, MUSIC_TYPES, type MusicParts } from '../devices/music.ts';
@@ -89,7 +89,7 @@ export function createApp(deps: AppDeps): Server {
   };
   const refreshOvens = async () => {
     const config = store.get();
-    const list = config.devices.filter(isAppliance);
+    const list = config.devices.filter(d => isAppliance(d) || d.type === 'vacuum');
     if (!ha.connected) return;
     try {
       const rows = await ha.listEntities();
@@ -126,7 +126,7 @@ export function createApp(deps: AppDeps): Server {
       const next = new Map<string, Parts>();
       for (const d of list) {
         if (d.type === 'oven') { const r = resolveOven(d.entity, rows); if (r) nextOvens.set(d.id, r); continue; }
-        const r = resolveSiblings(d.entity, rows, d.type === 'printer' ? PRINTER_ROLES : DISHWASHER_ROLES);
+        const r = d.type === 'vacuum' ? resolveVacuum(d.entity, rows) : resolveSiblings(d.entity, rows, d.type === 'printer' ? PRINTER_ROLES : DISHWASHER_ROLES);
         if (r) next.set(d.id, r);
       }
       ovens = nextOvens; appliances = next;
@@ -211,8 +211,14 @@ export function createApp(deps: AppDeps): Server {
       if (v.available) return { ...v, attrs: { ...v.attrs, ...ca } };
       return ca.gamer ? { ...v, available: true, state: 'unreachable', attrs: ca } : undefined;
     }
-    if (d.type === 'vacuum' && v.available && canCleanArea(ha.get(d.entity)) && haAreas.length) {
-      return { ...v, attrs: { ...v.attrs, areaIds: haAreas.map(a => a.id), areaNames: haAreas.map(a => a.name) } };
+    if (d.type === 'vacuum' && v.available) {
+      const p = appliances.get(d.id);
+      const more = p ? vacuumView(p, id => ha.get(id)) : {};
+      const attrs: Record<string, AttrValue> = { ...v.attrs, ...more };
+      // The vacuum entity's own battery attribute is gone in newer HA; the battery sensor fills it in.
+      attrs.battery = (typeof v.attrs.battery === 'number' ? v.attrs.battery : null) ?? (typeof more.battery === 'number' ? more.battery : null);
+      if (canCleanArea(ha.get(d.entity)) && haAreas.length) { attrs.areaIds = haAreas.map(a => a.id); attrs.areaNames = haAreas.map(a => a.name); }
+      return { ...v, attrs };
     }
     const attrs = v.available ? extraAttrs(d) : undefined;
     return attrs ? { ...v, attrs } : undefined;
@@ -359,12 +365,13 @@ export function createApp(deps: AppDeps): Server {
     } else {
       const d = store.get().devices.find(x => x.id === deviceId);
       if (d?.type === 'printer' && !(d.audience === 'owner' && role !== 'owner')) cam = appliances.get(d.id)?.parts.camera;
+      if (d?.type === 'vacuum' && !(d.audience === 'owner' && role !== 'owner')) cam = appliances.get(d.id)?.parts.map;
     }
     if (!cam) throw new HttpError(404, 'No camera.');
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 8000);
     try {
-      const r = await ha.fetchPath(`/api/camera_proxy/${cam}`, ac.signal);
+      const r = await ha.fetchPath(`/api/${cam.startsWith('image.') ? 'image_proxy' : 'camera_proxy'}/${cam}`, ac.signal);
       const type = r.headers.get('content-type')?.split(';')[0].trim() ?? '';
       if (!r.ok || !/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(type)) throw new Error();
       const data = Buffer.from(await r.arrayBuffer());
@@ -552,6 +559,13 @@ export function createApp(deps: AppDeps): Server {
           if (!canCleanArea(ha.get(device.entity))) throw new HttpError(400, 'This vacuum can’t clean single rooms.');
           if (typeof body.value !== 'string' || !haAreas.some(a => a.id === body.value)) throw new HttpError(400, 'That room isn’t known to Home Assistant.');
           await ha.callService('vacuum', 'clean_area', { entity_id: device.entity, cleaning_area_id: [body.value] });
+          return json(res, 200, { ok: true });
+        }
+        if (device?.type === 'vacuum' && (body.action === 'mode' || body.action === 'mop')) {
+          const p = appliances.get(device.id);
+          if (!p) { void refreshOvens(); throw new HttpError(409, 'Vacuum details are still loading. Try again in a moment.'); }
+          const call = planVacuum(p, id => ha.get(id), body.action, body.value);
+          await ha.callService(call.domain, call.service, call.data);
           return json(res, 200, { ok: true });
         }
         if (device?.type === 'dishwasher') throw new HttpError(400, 'The dishwasher is started on the machine itself.');

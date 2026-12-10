@@ -7,6 +7,13 @@ export const lang = signal<Lang>(guess);
 export function setLang(l: Lang) { lang.value = l; localStorage.setItem('sh-lang', l); document.documentElement.lang = l; }
 
 const nl: Record<string, string> = {
+  'Heading home': 'Op weg naar huis', 'Waiting': 'Wacht', 'Needs help': 'Heeft hulp nodig', 'Fully charged': 'Volledig opgeladen', 'Charging': 'Laadt op',
+  'Spot cleaning': 'Plek schoonmaken', 'Cleaning rooms': 'Kamers schoonmaken', 'Emptying the bin': 'Bak legen', 'Washing the mop': 'Mop wassen', 'Going to wash the mop': 'Op weg om de mop te wassen', 'Off the dock': 'Van het dock',
+  'Docked': 'In het dock', 'Paused': 'Gepauzeerd', 'today': 'vandaag', 'yesterday': 'gisteren', 'Last clean': 'Laatste beurt', 'done': 'klaar',
+  'Carry on': 'Verder gaan', 'Clean everything': 'Alles schoonmaken', 'How to clean': 'Hoe schoonmaken', 'Vacuum': 'Zuigen', 'Vacuum & mop': 'Zuigen & dweilen', 'Mop': 'Dweilen',
+  'Quiet': 'Stil', 'Balanced': 'Gebalanceerd', 'Standard': 'Standaard', 'Strong': 'Sterk', 'Gentle': 'Zacht', 'Mop water': 'Dweilwater', 'Low': 'Laag', 'Medium': 'Middel', 'High': 'Hoog',
+  'Care': 'Onderhoud', 'Filter': 'Filter', 'Main brush': 'Hoofdborstel', 'Side brush': 'Zijborstel', 'Sensors': 'Sensoren', 'Dock strainer': 'Dockzeef', 'Clean or replace': 'Schoonmaken of vervangen', 'h left': 'u over',
+  'Empty the dirty-water tank': 'Leeg de vuilwatertank', 'Refill the clean-water tank': 'Vul de schoonwatertank bij', 'The robot’s water tank is low': 'De watertank van de robot is bijna leeg', 'Map of the house': 'Kaart van het huis',
   'Sleep mode': 'Slaapstand',
   'Motion lights stay off until the alarm.': 'Bewegingslampen blijven uit tot de wekker.',
   'Motion lights work as usual tonight.': 'Bewegingslampen werken vannacht gewoon.',
