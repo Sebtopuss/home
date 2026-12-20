@@ -1,7 +1,7 @@
-name: Seb's Epic Idle Zoomies
-version: 0.1.0
+name: Seb's Epic Auto Zoomies
+version: 0.2.0
 slug: seb_idle_journey
-description: A tiny parody idle RPG starring Seb, right in your Home Assistant sidebar.
+description: A tiny parody autobattler starring Seb, right in your Home Assistant sidebar.
 url: https://github.com/Sebtopuss/home
 arch:
   - aarch64
