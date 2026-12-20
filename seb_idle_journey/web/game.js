@@ -1,4 +1,4 @@
-/* Seb's Epic Auto Zoomies: a tiny parody autobattler starring Seb. Plain JS, no build step. */
+/* Seb's Epic Auto Zoomies: a tiny parody idle autobattler starring Seb. Plain JS, no build step. */
 'use strict';
 
 // =====================================================================
@@ -33,19 +33,18 @@ const SET_BONUS = {
 const REPLACE_KEYS = new Set(['stunEvery', 'stunDur', 'slobberMult']);
 
 const TIERS = {
-  common: { name: 'Common', cost: 3, color: '#b8aed0' },
-  rare: { name: 'Rare', cost: 5, color: '#4fb3ff' },
-  epic: { name: 'Epic', cost: 8, color: '#c77dff' },
-  legendary: { name: 'Legendary', cost: 12, color: '#ffc83d' },
+  common: { name: 'Common', cost: 3, color: '#b8aed0', rank: 1 },
+  rare: { name: 'Rare', cost: 5, color: '#4fb3ff', rank: 2 },
+  epic: { name: 'Epic', cost: 8, color: '#c77dff', rank: 3 },
+  legendary: { name: 'Legendary', cost: 12, color: '#ffc83d', rank: 4 },
 };
 
-const LEVEL_MULT = [1, 1.8, 3];
-const MAX_LEVEL = 3;
-const stunScale = (lvl) => 1 + 0.25 * (lvl - 1);
+const LEVEL_MULT = [1, 1.8, 3, 4.6, 6.5];
+const MAX_STARS = 5;
+const stunScale = (lvl) => 1 + 0.2 * (lvl - 1);
 
-// stats are per ★1 and scale with LEVEL_MULT. fx: {every|start, kind, amt}. text(m, lvl) describes the item.
+// Item numbers are for ★1 before training; stars multiply them by LEVEL_MULT.
 const ITEMS = [
-  // common
   { id: 'slipper', name: 'Chewed Slipper', emoji: '🥿', tier: 'common', tags: ['chomp'], stats: { dmg: 4 }, text: (m) => `+${r(4 * m)} damage` },
   { id: 'duck', name: 'Squeaky Duck', emoji: '🐤', tier: 'common', tags: ['squeak'], fx: [{ every: 5, kind: 'stun', amt: 0.8 }], text: (m, l) => `Every 5s: stun the foe for ${(0.8 * stunScale(l)).toFixed(1)}s` },
   { id: 'blanket', name: 'Dog Blanket', emoji: '🧶', tier: 'common', tags: ['fluff'], stats: { hp: 30 }, text: (m) => `+${r(30 * m)} max HP` },
@@ -54,7 +53,6 @@ const ITEMS = [
   { id: 'collar', name: 'Glitter Collar', emoji: '📿', tier: 'common', tags: ['sparkle'], stats: { crit: 0.08 }, text: (m) => `+${r(8 * m)}% crit chance` },
   { id: 'bandana', name: 'Drool Bandana', emoji: '🧣', tier: 'common', tags: ['slobber'], stats: { slobberOnHit: 1 }, text: (m) => `Bites add ${(1 * m).toFixed(1)} slobber` },
   { id: 'stick', name: 'A Really Good Stick', emoji: '🪵', tier: 'common', tags: ['chomp', 'zoom'], stats: { dmg: 2, aps: 0.06 }, text: (m) => `+${r(2 * m)} damage, +${r(6 * m)}% attack speed` },
-  // rare
   { id: 'bone', name: 'Rubber Bone', emoji: '🦴', tier: 'rare', tags: ['chomp', 'squeak'], stats: { dmg: 4 }, fx: [{ every: 6, kind: 'stun', amt: 0.5 }], text: (m, l) => `+${r(4 * m)} damage. Every 6s: stun for ${(0.5 * stunScale(l)).toFixed(1)}s` },
   { id: 'cushion', name: 'Couch Cushion', emoji: '🛋️', tier: 'rare', tags: ['fluff'], stats: { startShield: 45, armor: 1 }, text: (m) => `Start each fight with ${r(45 * m)} shield. +${r(1 * m)} armor` },
   { id: 'frisbee', name: 'Frisbee', emoji: '🥏', tier: 'rare', tags: ['zoom', 'chomp'], fx: [{ every: 4, kind: 'hit', amt: 18 }], text: (m) => `Every 4s: throw it for ${r(18 * m)} damage` },
@@ -63,21 +61,47 @@ const ITEMS = [
   { id: 'mud', name: 'Mud Puddle', emoji: '🟤', tier: 'rare', tags: ['slobber', 'fluff'], stats: { armor: 2, slobberOnHit: 1 }, text: (m) => `+${r(2 * m)} armor. Bites add ${(1 * m).toFixed(1)} slobber` },
   { id: 'spikes', name: 'Spiky Collar', emoji: '⛓️', tier: 'rare', tags: ['chomp', 'fluff'], stats: { thorns: 4, hp: 15 }, text: (m) => `When hit, deal ${r(4 * m)} back. +${r(15 * m)} max HP` },
   { id: 'hammer', name: 'Squeaky Hammer', emoji: '🔨', tier: 'rare', tags: ['squeak'], fx: [{ every: 3, kind: 'hit', amt: 12 }, { every: 3, kind: 'stun', amt: 0.3 }], text: (m, l) => `Every 3s: bonk for ${r(12 * m)} damage and stun for ${(0.3 * stunScale(l)).toFixed(1)}s` },
-  { id: 'pouch', name: 'Treat Pouch', emoji: '👝', tier: 'rare', tags: ['snack'], stats: { winGold: 2, regen: 1 }, text: (m) => `+${r(2 * m)} treats after each win. Heal ${r(1 * m)}/s` },
-  // epic
+  { id: 'pouch', name: 'Treat Pouch', emoji: '👝', tier: 'rare', tags: ['snack'], stats: { goldPct: 0.15, regen: 1 }, text: (m) => `+${r(15 * m)}% treats from fights. Heal ${r(1 * m)}/s` },
   { id: 'roomba', name: 'Roomba Saddle', emoji: '🤖', tier: 'epic', tags: ['zoom'], stats: { aps: 0.4 }, text: (m) => `+${r(40 * m)}% attack speed` },
   { id: 'cheese', name: 'Whole Cheese Wheel', emoji: '🧀', tier: 'epic', tags: ['snack', 'fluff'], stats: { hp: 50, regen: 3 }, text: (m) => `+${r(50 * m)} max HP. Heal ${r(3 * m)}/s` },
   { id: 'sock', name: 'Sock of Destiny', emoji: '🧦', tier: 'epic', tags: ['sparkle', 'chomp'], stats: { critX: 1, crit: 0.05 }, text: (m) => `Crits deal +${(1 * m).toFixed(1)}× more. +${r(5 * m)}% crit` },
   { id: 'cape', name: 'Bath Towel Cape', emoji: '🦸', tier: 'epic', tags: ['fluff', 'squeak'], stats: { startShield: 60 }, fx: [{ arrive: true, kind: 'stun', amt: 1.2 }], text: (m, l) => `Start with ${r(60 * m)} shield. Each new foe is stunned for ${(1.2 * stunScale(l)).toFixed(1)}s` },
   { id: 'hose', name: 'Garden Hose', emoji: '🚿', tier: 'epic', tags: ['slobber'], fx: [{ every: 3, kind: 'slobber', amt: 4 }], text: (m) => `Every 3s: add ${r(4 * m)} slobber` },
   { id: 'mailbag', name: 'The Mailman’s Bag', emoji: '📬', tier: 'epic', tags: ['chomp'], stats: { dmg: 8, dmgPerChomp: 0.08 }, text: (m) => `+${r(8 * m)} damage. +${r(8 * m)}% damage per Chomp item` },
-  // legendary
   { id: 'goldbone', name: 'Golden Bone', emoji: '🏆', tier: 'legendary', tags: ['chomp', 'sparkle'], stats: { dmg: 14, crit: 0.15 }, text: (m) => `+${r(14 * m)} damage, +${r(15 * m)}% crit` },
   { id: 'brain', name: 'Pup AI Brain', emoji: '🧠', tier: 'legendary', tags: ['squeak', 'sparkle'], fx: [{ every: 4, kind: 'stunCrit', amt: 1 }], text: (m, l) => `Every 4s: stun for ${stunScale(l).toFixed(1)}s and the next bite is a crit` },
   { id: 'bellyrub', name: 'Infinite Belly Rub', emoji: '🤲', tier: 'legendary', tags: ['snack', 'fluff'], fx: [{ every: 2, kind: 'healPct', amt: 0.04 }], stats: { hp: 40 }, text: (m) => `Every 2s: heal ${r(4 * m)}% max HP. +${r(40 * m)} max HP` },
   { id: 'crystal', name: 'Zoomies Crystal', emoji: '💎', tier: 'legendary', tags: ['zoom', 'slobber'], stats: { aps: 0.5, slobberOnHit: 2 }, text: (m) => `+${r(50 * m)}% attack speed. Bites add ${r(2 * m)} slobber` },
 ];
 const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+
+const TRAINING = [
+  { id: 'bite', name: 'Bite Training', sticker: 'playful_nibble', base: 12, growth: 1.2, desc: 'Every level: ×1.10 damage (items too)', eff: (l) => `×${fmt(Math.pow(1.1, l))} damage` },
+  { id: 'fluff', name: 'Fluff Training', sticker: 'hug', base: 12, growth: 1.2, desc: 'Every level: ×1.10 HP, heals and shields', eff: (l) => `×${fmt(Math.pow(1.1, l))} HP` },
+  { id: 'speed', name: 'Zoomies Practice', sticker: 'energy_butler', base: 40, growth: 1.32, max: 30, desc: 'Every level: +3% attack speed', eff: (l) => `+${l * 3}% attack speed` },
+  { id: 'sense', name: 'Treat Sense', sticker: 'ice_cream', base: 30, growth: 1.3, desc: 'Every level: +10% treats from fights', eff: (l) => `+${l * 10}% treats` },
+];
+const TRAIN = Object.fromEntries(TRAINING.map((t) => [t.id, t]));
+const trainCost = (t, l) => Math.ceil(t.base * Math.pow(t.growth, l));
+
+// Every few wins Seb finds 3 power-ups and you pick one. Each lasts a number of fights and stacks up to 3×.
+const POWERUPS = {
+  surge: { name: 'Zoomies Surge', icon: '⚡', sticker: 'energy_butler', per: 0.3, text: (v) => `+${pct(v)} attack speed`, apply: (b, v) => { b.aps += v; } },
+  chomp: { name: 'Big Chomp', icon: '💪', sticker: 'playful_nibble', per: 0.3, text: (v) => `+${pct(v)} damage`, apply: (b, v) => { b.dmg += v; } },
+  fluffy: { name: 'Extra Fluffy', icon: '🧸', sticker: 'hug', per: 0.35, text: (v) => `+${pct(v)} max HP`, apply: (b, v) => { b.hp += v; } },
+  lucky: { name: 'Lucky Star', icon: '⭐', sticker: 'sparkle', per: 0.12, text: (v) => `+${pct(v)} crit chance`, apply: (b, v) => { b.crit += v; } },
+  rain: { name: 'Treat Rain', icon: '💰', sticker: 'ice_cream', per: 0.6, text: (v) => `+${pct(v)} treats`, apply: (b, v) => { b.gold += v; } },
+  nose: { name: 'Loot Nose', icon: '👃', sticker: 'neat', per: 0.5, text: (v) => `+${pct(v)} loot chance`, apply: (b, v) => { b.loot += v; } },
+  bubble: { name: 'Bubble Bath', icon: '🫧', sticker: 'hug', per: 0.25, text: (v) => `Start fights with ${pct(v)} HP as shield`, apply: (b, v) => { b.shieldPct += v; } },
+  snack: { name: 'Snack Pack', icon: '🍖', sticker: 'pizza_goblin', per: 0.015, text: (v) => `Heal ${(v * 100).toFixed(1)}% max HP/s`, apply: (b, v) => { b.regenPct += v; } },
+  squeak: { name: 'Mega Squeak', icon: '📣', sticker: 'arf', per: 0.6, text: (v) => `Every 5s: stun the foe ${v.toFixed(1)}s`, apply: (b, v) => { b.squeak += v; } },
+  slobber: { name: 'Slobber Storm', icon: '💦', sticker: 'blep', per: 1.5, text: (v) => `Bites add +${v.toFixed(1)} slobber`, apply: (b, v) => { b.slobber += v; } },
+};
+const POWER_KEYS = Object.keys(POWERUPS);
+const POWER_EVERY = 5; // wins between power-up picks
+const POWER_FIGHTS = 25; // fights a pick lasts
+const POWER_MAX_STACKS = 3;
+const powerValue = (p) => POWERUPS[p.kind].per * p.stacks * (p.shiny ? 2 : 1);
 
 const ZONES = [
   { name: 'The Living Room', ground: '#2b2140', sky: ['#2a1f48', '#120d1d'],
@@ -96,29 +120,28 @@ const ZONES = [
     foes: [['Rubber Duck', '🦆', ['squeaky']], ['Shampoo Bottle', '🧴', ['armor']], ['Bath Bomb', '💣', ['explode']], ['Towel Snake', '🐍', ['thorns', 'fast']]],
     boss: ['THE BATH', '🛁', ['armor', 'regen', 'enrage', 'big']], quip: 'Seb’s oldest, wettest nemesis.' },
 ];
+const LOOP_PREFIX = ['', 'Ascended ', 'Mega ', 'Ultra ', 'Cosmic ', 'Legendary ', 'Absurdly Epic '];
 const TRAIT_TEXT = {
   fast: 'Fast', armor: 'Armored', regen: 'Regenerates', heavy: 'Hits hard', thorns: 'Thorny', squeaky: 'Stuns Seb',
   enrage: 'Enrages', big: 'Big', explode: 'Explodes',
 };
-const ROUNDS = 15;
-const ROUNDS_PER_ZONE = 3;
-const START_HEARTS = 4;
-const START_GOLD = 10;
-const REROLL_COST = 1;
-const SHOP_SIZE = 5;
+const LEVELS_PER_ZONE = 5;
 const FATIGUE_AT = 25;
+const STASH_MAX = 30;
+const OFFLINE_CAP_H = 8;
 
 const MOODS = {
-  bubbly: ['+2 treats at the start of a run', { gold: 2 }], happy: ['+2 treats at the start of a run', { gold: 2 }],
-  content: ['+10 max HP', { hp: 10 }], grumpy: ['+2 damage', { dmg: 2 }],
-  sad: ['+25 max HP', { hp: 25 }], sleepy: ['first reroll in each shop is free', { freeReroll: 1 }], meh: ['no buff', {}],
+  bubbly: ['+20% treats', { gold: 0.2 }], happy: ['+20% treats', { gold: 0.2 }],
+  content: ['+10% HP', { hp: 0.1 }], grumpy: ['+15% damage', { dmg: 0.15 }],
+  sad: ['+20% HP', { hp: 0.2 }], sleepy: ['+50% loot while away', { offlineLoot: 0.5 }], meh: ['no buff', {}],
 };
 
 const LINES = {
   kill: ['arf!', 'bork', 'gottem', 'nom', 'too easy', 'next!', 'mine now', '*tail wag*'],
   boss: ['oh no', 'big one', 'brave pup mode', 'ok slightly scared'],
   hurt: ['ow', 'rude', 'hey!!', 'not the fluff'],
-  buy: ['ooh', 'mine', 'shiny', 'I just think it’s neat', 'want'],
+  loot: ['ooh', 'mine', 'shiny', 'I just think it’s neat', 'want'],
+  power: ['POWER', 'yes!!', 'zoom zoom', 'heck yeah'],
 };
 const TAGLINES = [
   'An adventure of truly moderate proportions.', 'Now with 0% microtransactions.', 'The house is the dungeon.',
@@ -131,20 +154,32 @@ const TAGLINES = [
 const r = (n) => Math.round(n);
 const pct = (n) => Math.round(n * 100) + '%';
 const pick = (a, rnd = Math.random) => a[Math.floor(rnd() * a.length)];
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 function fmt(n) {
+  if (!isFinite(n)) return '∞';
   if (n < 1000) return n < 10 ? (Math.round(n * 10) / 10).toString() : Math.floor(n).toString();
-  return (n / 1000).toFixed(n < 10000 ? 1 : 0) + 'K';
+  const units = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
+  let i = -1;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i++; }
+  return (n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2)) + units[i];
 }
-const zoneOf = (round) => ZONES[clamp(Math.floor((round - 1) / ROUNDS_PER_ZONE), 0, ZONES.length - 1)];
-const isBossRound = (round) => round % ROUNDS_PER_ZONE === 0;
-const slotsFor = (round) => 5 + (round > 3 ? 1 : 0) + (round > 9 ? 1 : 0);
-const MAX_SLOTS = 7;
-const incomeFor = (round) => 7 + Math.floor(round / 3) * 2;
-const sellValue = (it) => Math.max(1, Math.floor((TIERS[ITEM[it.id].tier].cost * it.level) / 2));
+function zoneInfo(level) {
+  const zi = Math.floor((level - 1) / LEVELS_PER_ZONE);
+  const loop = Math.floor(zi / ZONES.length);
+  const prefix = LOOP_PREFIX[Math.min(loop, LOOP_PREFIX.length - 1)];
+  return { zone: ZONES[zi % ZONES.length], loop, prefix };
+}
+const isBoss = (level) => level % LEVELS_PER_ZONE === 0;
+const slotsFor = (best) => 5 + (best > 10 ? 1 : 0) + (best > 25 ? 1 : 0) + (best > 50 ? 1 : 0);
+const levelGrowth = (level) => Math.pow(1.21, level - 1);
+const fightTreats = (level, boss) => 4 * Math.pow(1.15, level - 1) * (boss ? 5 : 1);
+const shopPrice = (tier, best) => Math.ceil(TIERS[tier].cost * 6 * Math.pow(1.15, best - 1));
+const rerollPrice = (best) => Math.ceil(3 * Math.pow(1.15, best - 1));
+const scrapValue = (it, best) => Math.ceil(shopPrice(ITEM[it.id].tier, best) * 0.15 * it.level);
+let uidCounter = 1;
+const newUid = () => Date.now().toString(36) + (uidCounter++).toString(36);
 
 // =====================================================================
-// Build: items -> Seb's stats
+// Build: equipped items + training -> Seb's stats
 // =====================================================================
 function tagCounts(items) {
   const c = Object.fromEntries(Object.keys(TAGS).map((t) => [t, 0]));
@@ -161,18 +196,19 @@ function activeSets(items) {
   return { counts, active };
 }
 
-function buildHero(items, moodBuff = {}) {
+function buildHero(items, train = {}, buff = {}) {
   const h = {
-    maxHp: 100 + (moodBuff.hp || 0), dmg: 5 + (moodBuff.dmg || 0), aps: 1, apsPct: 0, crit: 0.05, critX: 2, armor: 0, regen: 0,
-    thorns: 0, slobberOnHit: 0, slobberMult: 1, startShield: 0, lowHeal: 0, winGold: 0,
-    dmgPct: 0, hpPct: 0, regenPct: 0, stunEvery: 0, stunDur: 0, stunVuln: 0, dmgPerChomp: 0, fx: [],
+    baseHp: 100, baseDmg: 5, aps: 1, apsPct: 0, crit: 0.05, critX: 2, armor: 0, regen: 0, thorns: 0,
+    slobberOnHit: 0, slobberMult: 1, startShield: 0, lowHeal: 0, goldPct: 0, dmgPct: 0, hpPct: 0, regenPct: 0,
+    stunEvery: 0, stunDur: 0, stunVuln: 0, dmgPerChomp: 0, fx: [],
   };
   const counts = tagCounts(items);
   for (const it of items) {
     const def = ITEM[it.id];
     const m = LEVEL_MULT[it.level - 1];
     for (const [k, v] of Object.entries(def.stats || {})) {
-      if (k === 'hp') h.maxHp += v * m;
+      if (k === 'hp') h.baseHp += v * m;
+      else if (k === 'dmg') h.baseDmg += v * m;
       else h[k] += v * m;
     }
     for (const f of def.fx || []) {
@@ -180,41 +216,58 @@ function buildHero(items, moodBuff = {}) {
       h.fx.push({ ...f, amt, src: def.emoji, t: 0 });
     }
   }
-  const { active } = activeSets(items);
-  for (const [t, lvl] of Object.entries(active)) {
+  for (const [t, lvl] of Object.entries(activeSets(items).active)) {
     for (const [k, v] of Object.entries(SET_BONUS[t][lvl - 1])) {
       if (REPLACE_KEYS.has(k)) h[k] = v;
       else h[k] += v;
     }
   }
   h.dmgPct += h.dmgPerChomp * counts.chomp;
-  h.dmg *= 1 + h.dmgPct;
-  h.aps *= 1 + h.apsPct;
-  h.maxHp *= 1 + h.hpPct;
+  h.crit += buff.crit || 0;
+  h.regenPct += buff.regenPct || 0;
+  h.slobberOnHit += buff.slobber || 0;
+  if (buff.squeak) h.fx.push({ every: 5, kind: 'stun', amt: buff.squeak, src: '📣', t: 0 });
+  h.dmgScale = Math.pow(1.1, train.bite || 0) * (1 + h.dmgPct) * (1 + (buff.dmg || 0));
+  h.hpScale = Math.pow(1.1, train.fluff || 0) * (1 + (buff.hp || 0));
+  h.dmg = h.baseDmg * h.dmgScale;
+  h.maxHp = h.baseHp * h.hpScale * (1 + h.hpPct);
+  h.aps = (h.aps + 0.03 * (train.speed || 0)) * (1 + h.apsPct) * (1 + (buff.aps || 0));
   h.crit = Math.min(0.85, h.crit);
+  h.armor *= h.hpScale;
+  h.regen *= h.hpScale;
+  h.startShield = h.startShield * h.hpScale + h.maxHp * (buff.shieldPct || 0);
+  h.lowHeal *= h.hpScale;
+  h.thorns *= h.dmgScale;
+  for (const f of h.fx) {
+    if (f.kind === 'heal') f.amt *= h.hpScale;
+    if (f.kind === 'hit') f.amt *= h.dmgScale;
+  }
+  h.goldMult = (1 + h.goldPct) * (1 + 0.1 * (train.sense || 0)) * (1 + (buff.gold || 0));
+  h.lootBonus = buff.loot || 0;
   return h;
 }
 
 // =====================================================================
 // Foes
 // =====================================================================
-function makeFoes(round, rnd = Math.random) {
-  const zone = zoneOf(round);
-  const boss = isBossRound(round);
-  const n = boss ? 1 : round <= 2 ? 1 : round <= 5 ? 1 + (rnd() < 0.5 ? 1 : 0) : 2 + (rnd() < 0.4 ? 1 : 0);
+function makeFoes(level, rnd = Math.random) {
+  const { zone, prefix } = zoneInfo(level);
+  const boss = isBoss(level);
+  const n = boss ? 1 : level <= 2 ? 1 : level <= 6 ? 1 + (rnd() < 0.5 ? 1 : 0) : 2 + (rnd() < 0.4 ? 1 : 0);
   const share = boss ? 1 : [1, 0.7, 0.52][n - 1];
+  const g = levelGrowth(level);
   const foes = [];
   for (let i = 0; i < n; i++) {
     const [name, emoji, traits] = boss ? zone.boss : pick(zone.foes, rnd);
-    let hp = 42 * Math.pow(1.215, round - 1) * share * (boss ? 2.1 : 1);
-    let dmg = 5 * Math.pow(1.165, round - 1) * (boss ? 1.25 : 1) * (n > 1 ? 0.8 : 1);
+    let hp = 40 * g * share * (boss ? 2.4 : 1);
+    let dmg = 5 * Math.pow(1.19, level - 1) * (boss ? 1.25 : 1) * (n > 1 ? 0.8 : 1);
     let aps = 0.9;
     if (traits.includes('big')) hp *= 1.4;
     if (traits.includes('heavy')) { dmg *= 1.4; aps *= 0.8; }
     if (traits.includes('fast')) { aps *= 1.5; dmg *= 0.75; }
     foes.push({
-      name, emoji, traits, boss, hp, maxHp: hp, dmg, aps,
-      armor: traits.includes('armor') ? 1 + round * 0.35 : 0,
+      name: prefix + name, emoji, traits, boss, hp, maxHp: hp, dmg, aps,
+      armor: traits.includes('armor') ? (1 + level * 0.3) * Math.pow(1.08, level - 1) : 0,
       regen: traits.includes('regen') ? 0.015 : 0,
       thorns: traits.includes('thorns') ? 0.1 : 0,
     });
@@ -225,12 +278,12 @@ function makeFoes(round, rnd = Math.random) {
 // =====================================================================
 // Battle engine (pure: no DOM). Events go to `emit`.
 // =====================================================================
-function createBattle(items, round, moodBuff, rnd = Math.random, emit = () => {}) {
-  const h = buildHero(items, moodBuff);
+function createBattle(items, train, buff, level, rnd = Math.random, emit = () => {}) {
+  const h = buildHero(items, train, buff);
   return {
-    h, round, t: 0, rnd, emit, over: false, won: false,
+    h, level, t: 0, rnd, emit, over: false, won: false,
     hp: h.maxHp, shield: h.startShield, atkT: 0, stunT: 0, lowUsed: false, nextCrit: false, setStunT: 0,
-    foes: makeFoes(round, rnd), fi: 0, gap: 0.6, foeAtkT: 0, foeStun: 0, slob: 0, slobAcc: 0, foeT: 0, squeakT: 0,
+    foes: makeFoes(level, rnd), fi: 0, gap: 0.6, foeAtkT: 0, foeStun: 0, slob: 0, slobAcc: 0, foeT: 0, squeakT: 0,
   };
 }
 const curFoe = (B) => B.foes[B.fi];
@@ -239,7 +292,7 @@ function dealToFoe(B, amount, kind) {
   const f = curFoe(B);
   if (!f || B.over) return 0;
   let d = amount;
-  if (kind !== 'slobber') d = Math.max(1, d - f.armor);
+  if (kind !== 'slobber') d = Math.max(amount * 0.1, d - f.armor);
   if (B.foeStun > 0 && B.h.stunVuln) d *= 1 + B.h.stunVuln;
   f.hp -= d;
   B.emit('foeHit', { d, kind });
@@ -247,42 +300,31 @@ function dealToFoe(B, amount, kind) {
   if (f.hp <= 0 && !B.over) killFoe(B);
   return d;
 }
-
 function hurtSeb(B, amount, kind) {
   if (B.over) return;
-  let d = kind === 'hit' ? Math.max(1, amount - B.h.armor) : amount;
+  let d = kind === 'hit' ? Math.max(amount * 0.1, amount - B.h.armor) : amount;
   const total = d;
   const absorbed = Math.min(B.shield, d);
   B.shield -= absorbed;
   d -= absorbed;
   B.hp -= d;
   B.emit('sebHit', { d: total, kind, absorbed });
-  if (B.h.lowHeal && !B.lowUsed && B.hp > 0 && B.hp < B.h.maxHp * 0.5) {
-    B.lowUsed = true;
-    heal(B, B.h.lowHeal, '🍕');
-  }
+  if (B.h.lowHeal && !B.lowUsed && B.hp > 0 && B.hp < B.h.maxHp * 0.5) { B.lowUsed = true; heal(B, B.h.lowHeal, '🍕'); }
   if (B.hp <= 0) { B.hp = 0; B.over = true; B.won = false; B.emit('lose', {}); }
 }
-
 function heal(B, amt, src) {
   const before = B.hp;
   B.hp = Math.min(B.h.maxHp, B.hp + amt);
   if (B.hp - before >= 1) B.emit('heal', { d: B.hp - before, src });
 }
-
 function killFoe(B) {
   const f = curFoe(B);
   B.emit('kill', { foe: f });
   B.fi++;
-  B.slob = 0;
-  B.foeStun = 0;
-  B.gap = 0.5;
-  B.foeT = 0;
-  B.foeAtkT = 0;
+  B.slob = 0; B.foeStun = 0; B.gap = 0.5; B.foeT = 0; B.foeAtkT = 0;
   if (f.traits.includes('explode')) hurtSeb(B, f.dmg * 3, 'explode');
   if (B.fi >= B.foes.length && !B.over) { B.over = true; B.won = true; B.emit('win', {}); }
 }
-
 function applyFx(B, f) {
   const foe = curFoe(B);
   switch (f.kind) {
@@ -290,18 +332,16 @@ function applyFx(B, f) {
     case 'stunCrit': if (foe) { B.foeStun = Math.max(B.foeStun, f.amt); B.nextCrit = true; B.emit('stun', { src: f.src }); } break;
     case 'heal': heal(B, f.amt, f.src); break;
     case 'healPct': heal(B, B.h.maxHp * f.amt, f.src); break;
-    case 'hit': if (foe) { B.emit('proc', { src: f.src }); dealToFoe(B, f.amt * (1 + B.h.dmgPct), 'proc'); } break;
+    case 'hit': if (foe) { B.emit('proc', { src: f.src }); dealToFoe(B, f.amt, 'proc'); } break;
     case 'slobber': if (foe) { B.slob += f.amt; B.emit('proc', { src: f.src }); } break;
   }
 }
-
 function battleStep(B, dt) {
   if (B.over) return;
   B.t += dt;
   const h = B.h;
   const regen = h.regen + h.regenPct * h.maxHp;
   if (regen) B.hp = Math.min(h.maxHp, B.hp + regen * dt);
-  // Bedtime: long fights make everyone sleepy, so nothing stalls forever.
   if (B.t > FATIGUE_AT) {
     const k = (B.t - FATIGUE_AT) * 0.015 * dt;
     B.hp -= h.maxHp * k;
@@ -320,7 +360,6 @@ function battleStep(B, dt) {
   const foe = curFoe(B);
   if (!foe) return;
   B.foeT += dt;
-
   for (const f of h.fx) {
     if (!f.every) continue;
     f.t += dt;
@@ -334,7 +373,7 @@ function battleStep(B, dt) {
     B.slobAcc += dt;
     if (B.slobAcc >= 0.5) {
       B.slobAcc -= 0.5;
-      dealToFoe(B, B.slob * 0.3 * h.slobberMult * (1 + 0.08 * (B.round - 1)), 'slobber');
+      dealToFoe(B, B.slob * 0.3 * h.slobberMult * h.dmgScale, 'slobber');
       if (B.over || curFoe(B) !== foe) return;
     }
   }
@@ -373,75 +412,159 @@ function battleStep(B, dt) {
 }
 
 // =====================================================================
-// Run state
+// Persistent game state
 // =====================================================================
-const SAVE_KEY = 'seb-auto-zoomies';
+const SAVE_KEY = 'seb-auto-zoomies-3';
 let mood = null;
 const moodBuff = () => (mood && MOODS[mood] ? MOODS[mood][1] : {});
 
-function freshMeta() {
-  return { v: 2, run: null, runs: 0, victories: 0, bestRound: 0, album: {}, legends: [], savedAt: Date.now() };
+function freshState() {
+  return {
+    v: 3, gold: 20, best: 1, level: 1, auto: true, push: true,
+    items: [], equipped: [], train: { bite: 0, fluff: 0, speed: 0, sense: 0 }, shop: [], shopRolls: 0,
+    powers: [], offer: null, powerWins: 0,
+    album: {}, legends: [], kills: 0, fights: 0, wins: 0, savedAt: Date.now(),
+  };
 }
-function newRun(buff = moodBuff()) {
-  return { round: 1, hearts: START_HEARTS, gold: START_GOLD + (buff.gold || 0), items: [], shop: [], wins: 0, phase: 'shop', rerolls: 0, lastResult: null };
-}
-let M = freshMeta();
+let S = freshState();
 
-function shopOdds(round) {
-  if (round <= 3) return { common: 80, rare: 20, epic: 0, legendary: 0 };
-  if (round <= 6) return { common: 55, rare: 35, epic: 10, legendary: 0 };
-  if (round <= 9) return { common: 35, rare: 40, epic: 22, legendary: 3 };
-  if (round <= 12) return { common: 20, rare: 40, epic: 32, legendary: 8 };
-  return { common: 10, rare: 35, epic: 40, legendary: 15 };
+const equippedItems = (st = S) => st.equipped.map((u) => st.items.find((it) => it.uid === u)).filter(Boolean);
+function buffsFor(st = S) {
+  const m = moodBuff();
+  const b = { aps: 0, dmg: m.dmg || 0, hp: m.hp || 0, crit: 0, gold: m.gold || 0, loot: 0, shieldPct: 0, regenPct: 0, squeak: 0, slobber: 0 };
+  for (const p of st.powers || []) POWERUPS[p.kind].apply(b, powerValue(p));
+  return b;
 }
-function rollShop(run, rnd = Math.random) {
-  const odds = shopOdds(run.round);
-  run.shop = [];
-  for (let i = 0; i < SHOP_SIZE; i++) {
-    let x = rnd() * 100, tier = 'common';
-    for (const [t, w] of Object.entries(odds)) { if (x < w) { tier = t; break; } x -= w; }
-    run.shop.push({ id: pick(ITEMS.filter((it) => it.tier === tier), rnd).id, sold: false });
+const heroFor = (st = S) => buildHero(equippedItems(st), st.train, buffsFor(st));
+function rollOffer(st, rnd = Math.random) {
+  const keys = POWER_KEYS.slice();
+  st.offer = [];
+  for (let i = 0; i < 3; i++) {
+    const k = keys.splice(Math.floor(rnd() * keys.length), 1)[0];
+    st.offer.push({ kind: k, shiny: rnd() < 0.15 });
   }
 }
-function canBuy(run, idx) {
-  const o = run.shop[idx];
-  if (!o || o.sold) return 'gone';
-  if (run.gold < TIERS[ITEM[o.id].tier].cost) return 'gold';
-  if (run.items.some((it) => it.id === o.id && it.level < MAX_LEVEL)) return 'ok';
-  if (run.items.length >= slotsFor(run.round)) return 'full';
-  return 'ok';
+function choosePower(st, i) {
+  const o = st.offer && st.offer[i];
+  if (!o) return null;
+  st.offer = null;
+  let p = st.powers.find((x) => x.kind === o.kind);
+  if (p) { p.stacks = Math.min(POWER_MAX_STACKS, p.stacks + 1); p.fights = POWER_FIGHTS; p.shiny = p.shiny || o.shiny; }
+  else { p = { kind: o.kind, stacks: 1, fights: POWER_FIGHTS, shiny: o.shiny }; st.powers.push(p); }
+  return p;
 }
-function buyOffer(run, idx) {
-  if (canBuy(run, idx) !== 'ok') return null;
-  const o = run.shop[idx];
-  run.gold -= TIERS[ITEM[o.id].tier].cost;
-  o.sold = true;
-  const owned = run.items.find((it) => it.id === o.id && it.level < MAX_LEVEL);
+
+function lootOdds(level) {
+  if (level <= 5) return { common: 85, rare: 15, epic: 0, legendary: 0 };
+  if (level <= 12) return { common: 60, rare: 32, epic: 8, legendary: 0 };
+  if (level <= 25) return { common: 40, rare: 38, epic: 19, legendary: 3 };
+  if (level <= 50) return { common: 25, rare: 40, epic: 28, legendary: 7 };
+  return { common: 15, rare: 35, epic: 35, legendary: 15 };
+}
+function rollItem(level, rnd = Math.random, rolls = 1) {
+  const odds = lootOdds(level);
+  let best = 'common';
+  for (let i = 0; i < rolls; i++) {
+    let x = rnd() * 100, tier = 'common';
+    for (const [t, w] of Object.entries(odds)) { if (x < w) { tier = t; break; } x -= w; }
+    if (TIERS[tier].rank > TIERS[best].rank) best = tier;
+  }
+  return pick(ITEMS.filter((it) => it.tier === best), rnd).id;
+}
+
+// Adds an item: a copy of something owned below ★5 levels that one up (equipped copies first).
+function gainItem(st, id) {
+  const owned = st.items.filter((it) => it.id === id && it.level < MAX_STARS)
+    .sort((a, b) => (st.equipped.includes(b.uid) - st.equipped.includes(a.uid)) || b.level - a.level)[0];
   if (owned) { owned.level++; return { merged: owned }; }
-  const it = { id: o.id, level: 1 };
-  run.items.push(it);
+  if (st.items.length >= STASH_MAX) {
+    const v = scrapValue({ id, level: 1 }, st.best);
+    st.gold += v;
+    return { scrapped: id, gold: v };
+  }
+  const it = { uid: newUid(), id, level: 1 };
+  st.items.push(it);
+  const slots = slotsFor(st.best);
+  if (st.equipped.length < slots) st.equipped.push(it.uid);
   return { added: it };
 }
-function sellItem(run, i) {
-  const it = run.items[i];
-  if (!it) return 0;
-  const v = sellValue(it);
-  run.gold += v;
-  run.items.splice(i, 1);
-  return v;
+
+function rollShop(st, rnd = Math.random) {
+  st.shop = [];
+  for (let i = 0; i < 4; i++) {
+    const id = rollItem(st.best + 3, rnd);
+    st.shop.push({ id, sold: false });
+  }
 }
-function finishBattle(run, won, buff = moodBuff()) {
-  const h = buildHero(run.items, buff);
-  let income = incomeFor(run.round);
-  if (won) { run.wins++; income += 2 + Math.round(h.winGold); } else run.hearts -= 1;
-  run.lastResult = { won, round: run.round, income };
-  if (run.hearts <= 0) { run.phase = 'over'; return; }
-  if (run.round >= ROUNDS) { run.phase = won ? 'victory' : 'over'; return; }
-  run.round++;
-  run.gold += income;
-  run.rerolls = 0;
-  rollShop(run);
-  run.phase = 'shop';
+function buyShop(st, i) {
+  const o = st.shop[i];
+  if (!o || o.sold) return null;
+  const price = shopPrice(ITEM[o.id].tier, st.best);
+  if (st.gold < price) return null;
+  st.gold -= price;
+  o.sold = true;
+  return gainItem(st, o.id);
+}
+function buyTraining(st, id) {
+  const t = TRAIN[id];
+  const l = st.train[id];
+  if (t.max !== undefined && l >= t.max) return false;
+  const c = trainCost(t, l);
+  if (st.gold < c) return false;
+  st.gold -= c;
+  st.train[id]++;
+  return true;
+}
+
+// Rewards and level movement after a fight. Returns a summary.
+function resolveFight(st, B, rnd = Math.random, lootBonus = 0) {
+  const level = B.level;
+  const h = B.h;
+  st.fights++;
+  const out = { won: B.won, level, gold: 0, loot: null };
+  if (B.won) {
+    st.wins++;
+    st.kills += B.foes.length;
+    out.gold = fightTreats(level, isBoss(level)) * h.goldMult;
+    st.gold += out.gold;
+    const chance = isBoss(level) ? 1 : Math.min(1, 0.3 * (1 + lootBonus + h.lootBonus));
+    if (rnd() < chance) {
+      const id = rollItem(level, rnd, isBoss(level) ? 2 : 1);
+      out.loot = { id, res: gainItem(st, id) };
+    }
+    if (level >= st.best) { st.best = level + 1; out.unlocked = st.best; }
+    if (st.push) st.level = Math.min(st.best, level + 1);
+    if (isBoss(level)) rollShop(st, rnd);
+    st.powerWins = (st.powerWins || 0) + 1;
+    if (st.powerWins >= POWER_EVERY && !st.offer) { st.powerWins = 0; rollOffer(st, rnd); out.offer = true; }
+  } else {
+    out.gold = fightTreats(level, false) * h.goldMult * 0.25;
+    st.gold += out.gold;
+    if (st.push && st.level > 1) { st.level = level - 1; out.droppedBack = true; }
+  }
+  for (const p of st.powers) p.fights--;
+  st.powers = st.powers.filter((p) => p.fights > 0);
+  return out;
+}
+
+// Fights Seb would have done while nobody was watching (no power-ups).
+function simulateAway(st, seconds, rnd = Math.random) {
+  const sum = { fights: 0, wins: 0, gold: 0, loot: [], startBest: st.best, secs: Math.min(seconds, OFFLINE_CAP_H * 3600) };
+  let left = sum.secs;
+  const lootBonus = moodBuff().offlineLoot || 0;
+  while (left > 0 && sum.fights < 2000) {
+    const B = createBattle(equippedItems(st), st.train, buffsFor(st), st.level, rnd, () => {});
+    while (!B.over && B.t < 90) battleStep(B, 0.1);
+    if (!B.over) B.over = true;
+    left -= B.t + 2;
+    const res = resolveFight(st, B, rnd, lootBonus);
+    sum.fights++;
+    if (res.won) sum.wins++;
+    sum.gold += res.gold;
+    if (res.loot) sum.loot.push(res.loot);
+  }
+  sum.endBest = st.best;
+  return sum;
 }
 
 // =====================================================================
@@ -449,12 +572,11 @@ function finishBattle(run, won, buff = moodBuff()) {
 // =====================================================================
 const $ = (id) => document.getElementById(id);
 const stickerSrc = (name) => `stickers/${name}.png`;
-const ui = { face: 'all_ears', faceT: 0, shownFace: null, battle: null, speed: 1, selected: -1, endT: 0 };
+const ui = { face: 'all_ears', faceT: 0, shownFace: null, battle: null, speed: 1, sel: null, endT: 0, waitT: 0, hiddenAt: 0 };
 
 function setFace(sticker, secs) { ui.face = sticker; ui.faceT = secs; collect(sticker); }
 function baseFace() {
   const B = ui.battle;
-  const run = M.run;
   if (B) {
     if (B.over) return B.won ? 'laughing' : 'puppy_eyes';
     if (B.hp < B.h.maxHp * 0.3) return 'flustered';
@@ -462,19 +584,16 @@ function baseFace() {
     if (f && f.boss) return 'doubt';
     return 'playful_nibble';
   }
-  if (!run) return 'hello';
-  if (run.phase === 'victory') return 'uno_reverse';
-  if (run.phase === 'over') return 'puppy_eyes';
   return 'all_ears';
 }
 function collect(sticker) {
-  if (!STICKERS[sticker] || M.album[sticker]) return;
-  M.album[sticker] = Date.now();
+  if (!STICKERS[sticker] || S.album[sticker]) return;
+  S.album[sticker] = Date.now();
   renderAlbum();
 }
 function legend(text) {
-  M.legends.unshift([Date.now(), text]);
-  M.legends.length = Math.min(M.legends.length, 60);
+  S.legends.unshift([Date.now(), text]);
+  S.legends.length = Math.min(S.legends.length, 60);
   renderLog();
 }
 function say(text) {
@@ -499,6 +618,20 @@ function floater(text, cls, who) {
 }
 function restartClass(el, c) { el.classList.remove(c); void el.offsetWidth; el.classList.add(c); }
 function escapeHtml(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(ui.toastT);
+  ui.toastT = setTimeout(() => { t.hidden = true; }, 2600);
+}
+function modal(sticker, title, text) {
+  $('modalImg').hidden = false;
+  $('modalImg').src = stickerSrc(sticker);
+  $('modalTitle').textContent = title;
+  $('modalText').textContent = text;
+  $('modal').hidden = false;
+}
 
 function onBattleEvent(type, e) {
   switch (type) {
@@ -512,11 +645,10 @@ function onBattleEvent(type, e) {
       const blocked = e.absorbed >= e.d;
       restartClass($('hero'), 'hurt');
       floater((blocked ? '🛡 ' : '-') + fmt(e.d), blocked ? 'shield' : 'ouch', 'hero');
-      if (blocked && Math.random() < 0.1) setFace('hug', 0.6);
-      if (Math.random() < 0.06) say(pick(LINES.hurt));
+      if (Math.random() < 0.05) say(pick(LINES.hurt));
       break;
     }
-    case 'heal': floater('+' + fmt(e.d), 'heal', 'hero'); if (e.src === '🍕') setFace('pizza_goblin', 1.2); else if (Math.random() < 0.1) setFace('ice_cream', 0.6); break;
+    case 'heal': floater('+' + fmt(e.d), 'heal', 'hero'); if (e.src === '🍕') setFace('pizza_goblin', 1.2); break;
     case 'stun': floater((e.src || '') + ' stun!', 'proc', 'enemy'); if (Math.random() < 0.3) setFace('arf', 0.6); break;
     case 'proc': floater(e.src, 'proc', 'enemy'); break;
     case 'sebStunned': floater('stunned!', 'ouch', 'hero'); setFace('flustered', 0.5); break;
@@ -524,7 +656,6 @@ function onBattleEvent(type, e) {
       $('enemy').classList.add('gone');
       if (Math.random() < 0.3) say(pick(LINES.kill));
       setFace(Math.random() < 0.06 ? 'derp' : 'blep', 0.7);
-      if (e.foe.boss) legend(`Seb defeated ${e.foe.name}. Bards are composing. Badly.`);
       break;
     case 'foeArrive':
       showFoe(e.foe);
@@ -545,61 +676,47 @@ function showFoe(f) {
   void en.offsetWidth;
   en.classList.remove('arriving');
 }
-
 function startBattle() {
-  const run = M.run;
-  if (!run || run.phase !== 'shop') return;
-  if (!run.items.length) { say('I should buy something first'); setFace('doubt', 1.2); return; }
-  run.phase = 'battle';
-  ui.selected = -1;
+  if (ui.battle) return;
+  if (!equippedItems().length && S.items.length) { say('I should equip something'); }
   ui.endT = 0;
-  ui.battle = createBattle(run.items, run.round, moodBuff(), Math.random, onBattleEvent);
+  ui.battle = createBattle(equippedItems(), S.train, buffsFor(), S.level, Math.random, onBattleEvent);
   $('enemy').classList.add('gone');
   renderAll();
 }
 
 function endBattle() {
   const B = ui.battle;
-  const run = M.run;
-  const won = B.won;
-  const round = run.round;
   ui.battle = null;
-  finishBattle(run, won);
-  M.bestRound = Math.max(M.bestRound, won ? round : round - 1);
-  const build = run.items.map((i) => ITEM[i.id].emoji + '★'.repeat(i.level)).join(' ');
-  if (run.phase === 'victory') {
-    M.victories++;
-    legend(`Seb beat THE BATH and won the run with ${run.hearts} ♥ left. Build: ${build}`);
-    setFace('uno_reverse', 4);
-    modal('uno_reverse', 'Victory! THE BATH is defeated', `Seb conquered the whole house with ${run.hearts} ♥ left. Legends will be sung.`, true);
-  } else if (run.phase === 'over') {
-    legend(`Run over at fight ${round} (${zoneOf(round).name}) after ${run.wins} wins. Build: ${build}`);
-    setFace('puppy_eyes', 4);
-    const title = run.hearts <= 0 ? 'Out of hearts' : `${zoneOf(round).boss[0]} wins this time`;
-    modal('puppy_eyes', title, `Seb made it to fight ${round} with ${run.wins} wins. He is still a very good pup. Try another build?`, true);
+  const res = resolveFight(S, B);
+  const level = res.level;
+  const name = B.foes[0].name;
+  if (res.won) {
+    let msg = `Won! +${fmt(res.gold)} 🦴`;
+    if (res.loot) msg += lootText(res.loot);
+    toast(msg);
+    if (res.loot) { setFace('neat', 1.6); say(pick(LINES.loot)); } else setFace('laughing', 1.2);
+    if (isBoss(level) && res.unlocked) {
+      const { zone } = zoneInfo(level);
+      legend(`Seb defeated ${name} (level ${level}) and conquered ${zone.name}. Bards are composing. Badly.`);
+      setFace('uno_reverse', 2.5);
+    }
+    if (res.unlocked && res.unlocked === slotsUnlockLevel(res.unlocked)) toast(`New equip slot! (${slotsFor(S.best)} slots)`);
+    if (res.offer) { setFace('all_ears', 2); say('ooh, power-ups!'); }
   } else {
-    setFace(won ? (isBossRound(round) ? 'neat' : 'laughing') : 'shy_fingers', 2);
-    toast(won ? `Won! +${run.lastResult.income} 🦴` : `Lost a heart. +${run.lastResult.income} 🦴`);
-    if (round === 3 || round === 9) toast(`${won ? 'Won!' : 'Lost a heart.'} +${run.lastResult.income} 🦴 · New backpack slot!`);
+    setFace('shy_fingers', 1.6);
+    toast(res.droppedBack ? `Lost at level ${level}. Back to ${S.level} to grind some gear.` : `Lost at level ${level}. +${fmt(res.gold)} 🦴`);
   }
+  ui.waitT = S.auto ? 1.0 : 0;
   save();
   renderAll();
 }
-
-function toast(text) {
-  const t = $('toast');
-  t.textContent = text;
-  t.hidden = false;
-  clearTimeout(ui.toastT);
-  ui.toastT = setTimeout(() => { t.hidden = true; }, 2400);
-}
-function modal(sticker, title, text, newRun = false) {
-  $('modalNewRun').hidden = !newRun;
-  $('modalImg').hidden = false;
-  $('modalImg').src = stickerSrc(sticker);
-  $('modalTitle').textContent = title;
-  $('modalText').textContent = text;
-  $('modal').hidden = false;
+const slotsUnlockLevel = (best) => ([11, 26, 51].includes(best) ? best : -1);
+function lootText(loot) {
+  const d = ITEM[loot.id];
+  if (loot.res.merged) return ` · ${d.emoji} ${d.name} → ★${loot.res.merged.level}`;
+  if (loot.res.scrapped) return ` · ${d.emoji} scrapped (stash full) +${fmt(loot.res.gold)} 🦴`;
+  return ` · Loot: ${d.emoji} ${d.name}`;
 }
 
 // ---------- rendering ----------
@@ -612,107 +729,16 @@ function itemCard(id, level) {
     <div class="itext">${escapeHtml(d.text(LEVEL_MULT[lvl - 1], lvl))}</div>`;
 }
 
-function renderShop() {
-  const run = M.run;
-  const box = $('shop');
-  if (!run || run.phase !== 'shop') {
-    box.innerHTML = run && run.phase === 'battle' ? '<p class="hint">The shop is closed while Seb fights.</p>' : '';
-    return;
-  }
-  box.innerHTML = run.shop.map((o, i) => {
-    const d = ITEM[o.id];
-    const st = canBuy(run, i);
-    const owned = run.items.find((it) => it.id === o.id);
-    const upgrade = owned && owned.level < MAX_LEVEL && !o.sold;
-    const note = o.sold ? 'Bought' : upgrade ? `Owned: buying makes it ★${owned.level + 1}` : owned ? 'Owned at ★3' : st === 'full' ? 'Backpack full' : '';
-    return `<button class="offer ${o.sold ? 'sold' : ''} ${st !== 'ok' ? 'cant' : ''} ${upgrade ? 'upgrade' : ''}" data-i="${i}" ${o.sold ? 'disabled' : ''} style="--tier:${TIERS[d.tier].color}">
-      ${itemCard(o.id, upgrade ? owned.level + 1 : 0)}
-      <div class="price">${TIERS[d.tier].cost} 🦴</div>${note ? `<div class="note">${note}</div>` : ''}</button>`;
-  }).join('');
-  box.querySelectorAll('.offer').forEach((b) => b.onclick = () => {
-    const i = Number(b.dataset.i);
-    const st = canBuy(run, i);
-    if (st === 'gold') { say('need more treats'); setFace('puppy_eyes', 1); return; }
-    if (st === 'full') { say('backpack is full. sell something?'); setFace('shy_fingers', 1.2); return; }
-    const res = buyOffer(run, i);
-    if (!res) return;
-    if (res.merged) { setFace('energy_butler', 1.2); say(`★${res.merged.level}!`); }
-    else { setFace(Math.random() < 0.5 ? 'neat' : 'head_pat', 1); if (Math.random() < 0.4) say(pick(LINES.buy)); }
-    save();
-    renderAll();
-  });
-}
-
-function renderBackpack() {
-  const run = M.run;
-  const slots = run ? slotsFor(run.round) : 5;
-  const items = run ? run.items : [];
-  let html = '';
-  for (let i = 0; i < slots; i++) {
-    const it = items[i];
-    html += it
-      ? `<button class="slot ${ui.selected === i ? 'sel' : ''}" data-i="${i}" style="--tier:${TIERS[ITEM[it.id].tier].color}" title="${escapeHtml(ITEM[it.id].name)}"><span>${ITEM[it.id].emoji}</span><small>${'★'.repeat(it.level)}</small></button>`
-      : '<div class="slot empty"></div>';
-  }
-  for (let i = slots; i < MAX_SLOTS; i++) html += `<div class="slot locked" title="Unlocks after ${i === 5 ? 'the first boss' : 'the third boss'}">🔒</div>`;
-  $('backpack').innerHTML = html;
-  $('backpack').querySelectorAll('button.slot').forEach((b) => b.onclick = () => {
-    ui.selected = ui.selected === Number(b.dataset.i) ? -1 : Number(b.dataset.i);
-    renderBackpack();
-  });
-  const sel = items[ui.selected];
-  const det = $('detail');
-  if (sel) {
-    const canSell = run.phase === 'shop';
-    det.innerHTML = `<div class="itemcard" style="--tier:${TIERS[ITEM[sel.id].tier].color}">${itemCard(sel.id, sel.level)}</div>
-      <button id="sellBtn" class="ghost" ${canSell ? '' : 'disabled'}>Sell for ${sellValue(sel)} 🦴</button>`;
-    det.hidden = false;
-    $('sellBtn').onclick = () => {
-      const v = sellItem(run, ui.selected);
-      ui.selected = -1;
-      setFace('shy_fingers', 1);
-      toast(`Sold for ${v} 🦴`);
-      save();
-      renderAll();
-    };
-  } else det.hidden = true;
-  $('slotCount').textContent = `${items.length}/${slots}`;
-}
-
-function renderSets() {
-  const items = M.run ? M.run.items : [];
-  const { counts, active } = activeSets(items);
-  const keys = Object.keys(TAGS).filter((t) => counts[t]).sort((a, b) => counts[b] - counts[a]);
-  const unused = Object.keys(TAGS).filter((t) => !counts[t]);
-  $('unusedSets').innerHTML = keys.length
-    ? (unused.length ? 'Other sets: ' + unused.map((t) => `<span class="chip" title="${TAGS[t].tiers.map(([n, x]) => `${n}: ${x}`).join(' · ')}">${TAGS[t].icon} ${TAGS[t].name}</span>`).join('') : '')
-    : 'Every item has tags. Own 2, 4 or 6 items with the same tag to unlock its set bonus.';
-  $('sets').innerHTML = keys.map((t) => {
-    const lvl = active[t] || 0;
-    const tiers = TAGS[t].tiers.map(([n, txt], i) => `<span class="${i < lvl ? 'on' : ''}">${n}: ${txt}</span>`).join('');
-    return `<div class="set ${lvl ? 'active' : counts[t] ? 'some' : ''}"><b>${TAGS[t].icon} ${TAGS[t].name} <em>${counts[t]}</em></b><div class="tiers">${tiers}</div></div>`;
-  }).join('');
-}
-
-function renderStats() {
-  const items = M.run ? M.run.items : [];
-  const h = buildHero(items, moodBuff());
-  const dps = h.dmg * h.aps * (1 + h.crit * (h.critX - 1));
-  $('stats').innerHTML = [
-    ['❤️', 'HP', fmt(h.maxHp)], ['🦷', 'Bite', fmt(h.dmg)], ['⚡', 'Bites/s', h.aps.toFixed(2)],
-    ['✨', 'Crit', `${pct(h.crit)} ×${h.critX.toFixed(1)}`], ['🛡', 'Armor', fmt(h.armor)], ['📈', 'Bite DPS', fmt(dps)],
-  ].map(([i, k, v]) => `<div><span>${i} ${k}</span><b>${v}</b></div>`).join('');
-}
-
 function renderTop() {
-  const run = M.run;
-  $('gold').textContent = run ? run.gold : 0;
-  $('hearts').textContent = run ? '♥'.repeat(Math.max(0, run.hearts)) + '♡'.repeat(Math.max(0, START_HEARTS - run.hearts)) : '';
-  $('wins').textContent = M.victories;
-  const round = run ? run.round : 1;
-  const zone = zoneOf(round);
-  $('zoneName').textContent = zone.name;
-  $('stageLabel').textContent = run ? `Fight ${round}/${ROUNDS}${isBossRound(round) ? ' · BOSS' : ''} · ${run.wins} wins` : '';
+  $('gold').textContent = fmt(S.gold);
+  $('best').textContent = S.best;
+  const { zone, prefix } = zoneInfo(S.level);
+  $('zoneName').textContent = (prefix ? prefix.trim() + ' ' : '') + zone.name;
+  $('levelNum').textContent = S.level;
+  $('levelTag').textContent = isBoss(S.level) ? `BOSS: ${zone.boss[1]} ${zone.boss[0]}` : S.level === S.best ? 'New level' : 'Farming';
+  $('lvlDown').disabled = S.level <= 1;
+  $('lvlUp').disabled = S.level >= S.best;
+  $('lvlMax').disabled = S.level >= S.best;
   const arena = $('arena');
   if (arena.dataset.zone !== zone.name) {
     arena.dataset.zone = zone.name;
@@ -720,24 +746,14 @@ function renderTop() {
     arena.style.setProperty('--sky2', zone.sky[1]);
     arena.style.setProperty('--ground', zone.ground);
   }
-  const phase = run ? run.phase : 'none';
-  $('fightBtn').hidden = phase !== 'shop';
-  $('fightBtn').textContent = isBossRound(round) ? `👑 Fight the boss` : `⚔️ Fight!`;
-  $('newRunBtn').hidden = !(phase === 'over' || phase === 'victory' || !run);
-  $('rerollBtn').hidden = phase !== 'shop';
-  const free = moodBuff().freeReroll && run && run.rerolls === 0;
-  $('rerollBtn').textContent = free ? '🎲 Reroll (free)' : `🎲 Reroll (${REROLL_COST} 🦴)`;
-  $('rerollBtn').disabled = !run || (!free && run.gold < REROLL_COST);
-  $('speedBox').hidden = phase !== 'battle';
-  $('shopPanel').classList.toggle('dim', phase === 'battle');
-  $('nextUp').textContent = run && phase === 'shop'
-    ? (isBossRound(round) ? `Next: boss ${zone.boss[1]} ${zone.boss[0]} (${zone.boss[2].map((t) => TRAIT_TEXT[t]).join(', ')})` : `Next: foes from ${zone.name}`)
-    : '';
+  $('autoFight').checked = S.auto;
+  $('pushOn').checked = S.push;
+  $('fightBtn').hidden = !!ui.battle || S.auto;
 }
 
 function renderBattle() {
   const B = ui.battle;
-  const h = B ? B.h : buildHero(M.run ? M.run.items : [], moodBuff());
+  const h = B ? B.h : heroFor();
   const hp = B ? B.hp : h.maxHp;
   const sh = B ? B.shield : h.startShield;
   $('heroHp').style.width = Math.max(0, (hp / h.maxHp) * 100) + '%';
@@ -751,29 +767,185 @@ function renderBattle() {
   } else if (!B) $('enemy').classList.add('gone');
   $('foeQueue').textContent = B && B.fi + 1 < B.foes.length ? 'Up next: ' + B.foes.slice(B.fi + 1).map((x) => x.emoji).join(' ') : '';
   $('fatigue').hidden = !(B && !B.over && B.t > FATIGUE_AT);
+  const buffs = (S.powers || []).map((p) => `${POWERUPS[p.kind].icon}${p.stacks > 1 ? '×' + p.stacks : ''} ${p.fights}`);
+  $('buffs').textContent = buffs.join('  ');
+  $('buffs').title = (S.powers || []).map((p) => `${POWERUPS[p.kind].name}${p.shiny ? ' (shiny)' : ''}: ${POWERUPS[p.kind].text(powerValue(p))}, ${p.fights} fights left`).join('\n');
   const face = ui.faceT > 0 ? ui.face : baseFace();
   if (face !== ui.shownFace) { ui.shownFace = face; $('heroImg').src = stickerSrc(face); collect(face); }
 }
 
+function renderGear() {
+  const eq = equippedItems();
+  const slots = slotsFor(S.best);
+  let html = '';
+  for (let i = 0; i < 8; i++) {
+    const it = eq[i];
+    if (i >= slots) html += `<div class="slot locked" title="Unlocks after level ${[10, 25, 50][i - 5]}">🔒</div>`;
+    else if (it) html += slotHtml(it);
+    else html += '<div class="slot empty"></div>';
+  }
+  $('equipped').innerHTML = html;
+  const stash = S.items.filter((it) => !S.equipped.includes(it.uid))
+    .sort((a, b) => TIERS[ITEM[b.id].tier].rank - TIERS[ITEM[a.id].tier].rank || b.level - a.level);
+  $('stash').innerHTML = stash.map(slotHtml).join('') || '<p class="hint">Loot that isn’t equipped lands here.</p>';
+  $('slotCount').textContent = `${eq.length}/${slots}`;
+  $('stashCount').textContent = `${S.items.length}/${STASH_MAX}`;
+  document.querySelectorAll('#equipped .slot[data-uid], #stash .slot[data-uid]').forEach((b) => b.onclick = () => {
+    ui.sel = ui.sel === b.dataset.uid ? null : b.dataset.uid;
+    renderGear();
+  });
+  const sel = S.items.find((it) => it.uid === ui.sel);
+  const det = $('detail');
+  if (!sel) { det.hidden = true; return; }
+  const isEq = S.equipped.includes(sel.uid);
+  const full = eq.length >= slots;
+  det.innerHTML = `<div class="itemcard">${itemCard(sel.id, sel.level)}</div>
+    <div class="detail-btns">
+      ${isEq ? '<button class="ghost" id="unequipBtn">Unequip</button>' : `<button class="primary" id="equipBtn" ${full ? 'title="Equip slots are full: unequip something first"' : ''}>${full ? 'Swap in' : 'Equip'}</button>`}
+      <button class="ghost" id="scrapBtn">Scrap +${fmt(scrapValue(sel, S.best))} 🦴</button>
+    </div>
+    ${!isEq && full ? '<p class="hint small">Slots are full. Swap replaces your weakest equipped item.</p>' : ''}
+    ${ui.battle ? '<p class="hint small">Changes apply from the next fight.</p>' : ''}`;
+  det.hidden = false;
+  if ($('equipBtn')) $('equipBtn').onclick = () => {
+    if (full) {
+      const weakest = eq.slice().sort((a, b) => TIERS[ITEM[a.id].tier].rank * a.level - TIERS[ITEM[b.id].tier].rank * b.level)[0];
+      S.equipped = S.equipped.filter((u) => u !== weakest.uid);
+    }
+    S.equipped.push(sel.uid);
+    setFace('energy_butler', 1);
+    afterChange();
+  };
+  if ($('unequipBtn')) $('unequipBtn').onclick = () => { S.equipped = S.equipped.filter((u) => u !== sel.uid); setFace('doubt', 0.8); afterChange(); };
+  $('scrapBtn').onclick = () => {
+    S.gold += scrapValue(sel, S.best);
+    S.items = S.items.filter((it) => it.uid !== sel.uid);
+    S.equipped = S.equipped.filter((u) => u !== sel.uid);
+    ui.sel = null;
+    setFace('shy_fingers', 1);
+    afterChange();
+  };
+}
+function slotHtml(it) {
+  const d = ITEM[it.id];
+  return `<button class="slot ${ui.sel === it.uid ? 'sel' : ''}" data-uid="${it.uid}" style="--tier:${TIERS[d.tier].color}" title="${escapeHtml(d.name)}"><span>${d.emoji}</span><small>${'★'.repeat(it.level)}</small></button>`;
+}
+function afterChange() { save(); renderAll(); }
+
+function renderSets() {
+  const { counts, active } = activeSets(equippedItems());
+  const keys = Object.keys(TAGS).filter((t) => counts[t]).sort((a, b) => counts[b] - counts[a]);
+  const unused = Object.keys(TAGS).filter((t) => !counts[t]);
+  $('unusedSets').innerHTML = keys.length
+    ? (unused.length ? 'Other sets: ' + unused.map((t) => `<span class="chip" title="${TAGS[t].tiers.map(([n, x]) => `${n}: ${x}`).join(' · ')}">${TAGS[t].icon} ${TAGS[t].name}</span>`).join('') : '')
+    : 'Every item has tags. Equip 2, 4 or 6 items with the same tag to unlock its set bonus.';
+  $('sets').innerHTML = keys.map((t) => {
+    const lvl = active[t] || 0;
+    const tiers = TAGS[t].tiers.map(([n, txt], i) => `<span class="${i < lvl ? 'on' : ''}">${n}: ${txt}</span>`).join('');
+    return `<div class="set ${lvl ? 'active' : 'some'}"><b>${TAGS[t].icon} ${TAGS[t].name} <em>${counts[t]}</em></b><div class="tiers">${tiers}</div></div>`;
+  }).join('');
+}
+function renderStats() {
+  const h = heroFor();
+  const dps = h.dmg * h.aps * (1 + h.crit * (h.critX - 1));
+  $('stats').innerHTML = [
+    ['❤️', 'HP', fmt(h.maxHp)], ['🦷', 'Bite', fmt(h.dmg)], ['⚡', 'Bites/s', h.aps.toFixed(2)],
+    ['✨', 'Crit', `${pct(h.crit)} ×${h.critX.toFixed(1)}`], ['🛡', 'Armor', fmt(h.armor)], ['📈', 'Bite DPS', fmt(dps)],
+  ].map(([i, k, v]) => `<div><span>${i} ${k}</span><b>${v}</b></div>`).join('');
+}
+
+function renderShop() {
+  if (!S.shop.length) rollShop(S);
+  $('shop').innerHTML = S.shop.map((o, i) => {
+    const d = ITEM[o.id];
+    const price = shopPrice(d.tier, S.best);
+    const owned = S.items.find((it) => it.id === o.id && it.level < MAX_STARS);
+    const note = o.sold ? 'Bought' : owned ? `You own it: buying makes it ★${owned.level + 1}` : '';
+    return `<button class="offer ${o.sold ? 'sold' : ''} ${S.gold < price ? 'cant' : ''} ${owned && !o.sold ? 'upgrade' : ''}" data-i="${i}" ${o.sold ? 'disabled' : ''} style="--tier:${TIERS[d.tier].color}">
+      ${itemCard(o.id, owned && !o.sold ? owned.level + 1 : 0)}
+      <div class="price">${fmt(price)} 🦴</div>${note ? `<div class="note">${note}</div>` : ''}</button>`;
+  }).join('');
+  $('shop').querySelectorAll('.offer').forEach((b) => b.onclick = () => {
+    const res = buyShop(S, Number(b.dataset.i));
+    if (!res) { say('need more treats'); setFace('puppy_eyes', 1); return; }
+    if (res.merged) { setFace('energy_butler', 1.2); say(`★${res.merged.level}!`); }
+    else { setFace('neat', 1); say(pick(LINES.loot)); }
+    afterChange();
+  });
+  const rp = rerollPrice(S.best);
+  $('rerollBtn').textContent = `🎲 New offers (${fmt(rp)} 🦴)`;
+  $('rerollBtn').disabled = S.gold < rp;
+}
+function renderTraining() {
+  $('training').innerHTML = TRAINING.map((t) => {
+    const l = S.train[t.id];
+    const maxed = t.max !== undefined && l >= t.max;
+    const c = trainCost(t, l);
+    return `<div class="up">
+      <img src="${stickerSrc(t.sticker)}" alt="" onerror="this.style.visibility='hidden'">
+      <div><b>${t.name}</b><span class="lv">Lv ${l}${maxed ? ' · max' : ''}</span><small>${t.desc}</small><div class="eff">${t.eff(l)}</div></div>
+      <button data-id="${t.id}" ${maxed || S.gold < c ? 'disabled' : ''}>${maxed ? 'Maxed' : `${fmt(c)} 🦴`}</button>
+    </div>`;
+  }).join('');
+  $('training').querySelectorAll('button[data-id]').forEach((b) => b.onclick = () => {
+    if (buyTraining(S, b.dataset.id)) { setFace(TRAIN[b.dataset.id].sticker, 0.9); afterChange(); }
+  });
+}
 function renderAlbum() {
   const names = Object.keys(STICKERS);
   $('album').innerHTML = names.map((k) => `
-    <div class="sticker ${M.album[k] ? '' : 'locked'}"><img src="${stickerSrc(k)}" alt="" onerror="this.style.visibility='hidden'"><div>${M.album[k] ? STICKERS[k] : '???'}</div></div>`).join('');
-  $('albumCount').textContent = `${names.filter((k) => M.album[k]).length} of ${names.length} found.`;
+    <div class="sticker ${S.album[k] ? '' : 'locked'}"><img src="${stickerSrc(k)}" alt="" onerror="this.style.visibility='hidden'"><div>${S.album[k] ? STICKERS[k] : '???'}</div></div>`).join('');
+  $('albumCount').textContent = `${names.filter((k) => S.album[k]).length} of ${names.length} found.`;
 }
 function renderLog() {
-  $('log').innerHTML = M.legends.map(([t, text]) => {
+  $('log').innerHTML = S.legends.map(([t, text]) => {
     const d = new Date(t);
     return `<li><time>${d.toLocaleDateString([], { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time>${escapeHtml(text)}</li>`;
   }).join('') || '<li>No legends yet. Go bite something.</li>';
-  $('record').textContent = `Runs: ${M.runs} · Victories: ${M.victories} · Best: fight ${M.bestRound}/${ROUNDS}`;
+  $('record').textContent = `Best level: ${S.best} · Fights: ${S.fights} · Wins: ${S.wins} · Foes bitten: ${S.kills}`;
 }
 function renderMood() {
   const m = mood && MOODS[mood];
   $('moodPill').hidden = !m;
   if (m) $('mood').textContent = `Pup is ${mood}: ${m[0]}`;
 }
-function renderAll() { renderTop(); renderShop(); renderBackpack(); renderSets(); renderStats(); renderBattle(); }
+let lastPanelKey = '';
+function renderPanels(force) {
+  const key = Math.floor(S.gold) + '|' + S.best + '|' + JSON.stringify(S.train) + '|' + S.shop.map((o) => o.sold).join();
+  if (!force && key === lastPanelKey) return;
+  lastPanelKey = key;
+  renderShop();
+  renderTraining();
+}
+function renderOffer() {
+  const box = $('offer');
+  if (!S.offer) { box.hidden = true; box.dataset.key = ''; return; }
+  const key = JSON.stringify(S.offer);
+  if (box.dataset.key === key && !box.hidden) return;
+  box.dataset.key = key;
+  box.hidden = false;
+  $('offerCards').innerHTML = S.offer.map((o, i) => {
+    const P = POWERUPS[o.kind];
+    const have = S.powers.find((p) => p.kind === o.kind);
+    const stacks = have ? Math.min(POWER_MAX_STACKS, have.stacks + 1) : 1;
+    const v = powerValue({ kind: o.kind, stacks, shiny: o.shiny || (have && have.shiny) });
+    return `<button class="pcard ${o.shiny ? 'shiny' : ''}" data-i="${i}">
+      <img src="${stickerSrc(P.sticker)}" alt="" onerror="this.style.visibility='hidden'">
+      <b>${P.icon} ${P.name}${o.shiny ? ' ✨' : ''}</b>
+      <span>${P.text(v)}</span>
+      <small>${have ? `Stacks to ×${stacks}, ` : ''}${POWER_FIGHTS} fights</small></button>`;
+  }).join('');
+  $('offerCards').querySelectorAll('.pcard').forEach((b) => b.onclick = () => {
+    const p = choosePower(S, Number(b.dataset.i));
+    if (!p) return;
+    const P = POWERUPS[p.kind];
+    setFace(P.sticker, 1.5);
+    say('yes!!');
+    toast(`${P.icon} ${P.name} ×${p.stacks} for ${p.fights} fights`);
+    afterChange();
+  });
+}
+function renderAll() { renderOffer(); renderTop(); renderGear(); renderSets(); renderStats(); renderBattle(); renderPanels(true); }
 
 // ---------- loop ----------
 let last = 0;
@@ -786,46 +958,68 @@ function tick() {
   if (B) {
     let sim = dt * ui.speed;
     while (sim > 0 && !B.over) { const d = Math.min(0.05, sim); battleStep(B, d); sim -= d; }
-    if (B.over) { ui.endT += dt; if (ui.endT > 1.2) endBattle(); }
+    if (B.over) { ui.endT += dt; if (ui.endT > 1.0) endBattle(); }
+  } else if (S.auto) {
+    ui.waitT -= dt * ui.speed;
+    if (ui.waitT <= 0) startBattle();
   }
   renderBattle();
+  renderTop();
+  renderOffer();
+  renderPanels(false);
   requestAnimationFrame(tick);
 }
 
-// ---------- saving ----------
+// ---------- saving & away time ----------
 async function save() {
-  M.savedAt = Date.now();
-  const body = JSON.stringify(M);
+  S.savedAt = Date.now();
+  const body = JSON.stringify(S);
   try { localStorage.setItem(SAVE_KEY, body); } catch {}
   try { await fetch('api/save', { method: 'PUT', headers: { 'content-type': 'application/json' }, body, keepalive: true }); } catch {}
 }
+function catchUp(seconds) {
+  if (!S.auto || seconds < 60) return;
+  ui.battle = null;
+  const sum = simulateAway(S, seconds);
+  if (!sum.fights) return;
+  const merged = sum.loot.filter((l) => l.res.merged).length;
+  const scrapped = sum.loot.filter((l) => l.res.scrapped).length;
+  const fresh = sum.loot.filter((l) => l.res.added);
+  const lootLine = sum.loot.length
+    ? ` Loot: ${fresh.length} new item${fresh.length === 1 ? '' : 's'}${fresh.length ? ' ' + fresh.slice(0, 8).map((l) => ITEM[l.id].emoji).join('') : ''}, ${merged} star-up${merged === 1 ? '' : 's'}${scrapped ? `, ${scrapped} scrapped (stash full)` : ''}.`
+    : '';
+  const prog = sum.endBest > sum.startBest ? ` He pushed from level ${sum.startBest} to ${sum.endBest}.` : '';
+  legend(`While you were away (${awayText(sum.secs)}) Seb fought ${sum.fights} times and won ${sum.wins}.${prog}`);
+  setFace('hello', 3);
+  modal('hello', 'Welcome back!', `Seb kept zooming for ${awayText(sum.secs)}: ${sum.fights} fights, ${sum.wins} wins, +${fmt(sum.gold)} 🦴.${prog}${lootLine}`);
+  save();
+}
+function awayText(s) {
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h}h ${m}m` : `${m}m`;
+}
 async function load() {
   let local = null, remote = null;
-  try { local = JSON.parse(localStorage.getItem(SAVE_KEY) || localStorage.getItem('seb-idle-zoomies')); } catch {}
+  try { local = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch {}
   try { const r = await fetch('api/save'); if (r.ok) remote = await r.json(); } catch {}
   const saves = [local, remote].filter(Boolean);
-  const best = saves.filter((x) => x.v === 2).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
+  const best = saves.filter((x) => x.v === 3).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0))[0];
   if (best) {
-    M = Object.assign(freshMeta(), best);
-    if (M.run && M.run.phase === 'battle') M.run.phase = 'shop'; // a fight cut short replays from the shop
-    if (!M.run) startRun(); else setFace('hello', 2);
+    S = Object.assign(freshState(), best);
+    S.train = Object.assign(freshState().train, best.train || {});
+    catchUp((Date.now() - S.savedAt) / 1000);
+    if ($('modal').hidden) setFace('hello', 2);
     return;
   }
-  const old = saves.find((x) => x.v === 1);
-  if (old && old.album) M.album = old.album;
+  let oldAlbum = null;
+  try { oldAlbum = (JSON.parse(localStorage.getItem('seb-auto-zoomies')) || {}).album; } catch {}
+  const old = saves.find((x) => x.album);
+  S.album = Object.assign({}, oldAlbum || {}, old ? old.album : {});
+  for (const id of ['slipper', 'blanket']) gainItem(S, id);
+  rollShop(S);
   legend('Seb woke up, stretched, and chose violence (against socks). The journey begins.');
-  modal('hello', 'Seb’s Epic Auto Zoomies', 'Shop for items, build Seb a loadout, then press Fight and watch him take on the house by himself. Items that share a tag unlock set bonuses, and buying a copy of an item you own levels it up. 15 fights, 5 bosses, 4 hearts.');
-  startRun();
-}
-function startRun() {
-  M.run = newRun();
-  M.runs++;
-  rollShop(M.run);
-  ui.battle = null;
-  ui.selected = -1;
-  setFace('hello', 2);
+  modal('hello', 'Seb’s Epic Auto Zoomies', 'Seb fights the house by himself, level after level. Fights drop loot: equip it to build Seb up, and spend treats on training and the shop. If a level is too tough he drops back to grind gear. Every few wins you pick one of 3 power-ups. He keeps going while you’re away.');
   save();
-  renderAll();
 }
 async function refreshMood() {
   try { const r = await fetch('api/mood'); if (r.ok) mood = (await r.json()).mood; } catch { mood = null; }
@@ -837,18 +1031,18 @@ function initUi() {
   $('heroImg').onload = () => $('hero').classList.remove('noimg');
   $('modalOk').onclick = () => { $('modal').hidden = true; };
   $('fightBtn').onclick = startBattle;
-  $('newRunBtn').onclick = () => { $('modal').hidden = true; startRun(); };
-  $('modalNewRun').onclick = () => { $('modal').hidden = true; startRun(); };
+  $('lvlDown').onclick = () => { S.level = Math.max(1, S.level - 1); afterChange(); };
+  $('lvlUp').onclick = () => { S.level = Math.min(S.best, S.level + 1); afterChange(); };
+  $('lvlMax').onclick = () => { S.level = S.best; afterChange(); };
+  $('autoFight').onchange = (e) => { S.auto = e.target.checked; ui.waitT = 0.3; afterChange(); };
+  $('pushOn').onchange = (e) => { S.push = e.target.checked; afterChange(); };
   $('rerollBtn').onclick = () => {
-    const run = M.run;
-    const free = moodBuff().freeReroll && run.rerolls === 0;
-    if (!free && run.gold < REROLL_COST) return;
-    if (!free) run.gold -= REROLL_COST;
-    run.rerolls++;
-    rollShop(run);
+    const rp = rerollPrice(S.best);
+    if (S.gold < rp) return;
+    S.gold -= rp;
+    rollShop(S);
     setFace('doubt', 0.8);
-    save();
-    renderAll();
+    afterChange();
   };
   document.querySelectorAll('#speedBox button').forEach((b) => b.onclick = () => {
     ui.speed = Number(b.dataset.speed);
@@ -861,6 +1055,10 @@ function initUi() {
   });
   let t = 0;
   setInterval(() => { $('tagline').textContent = TAGLINES[++t % TAGLINES.length]; }, 12000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { ui.hiddenAt = Date.now(); save(); }
+    else if (ui.hiddenAt) { const s = (Date.now() - ui.hiddenAt) / 1000; ui.hiddenAt = 0; catchUp(s); renderAll(); }
+  });
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
@@ -872,14 +1070,16 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     renderLog();
     renderAll();
     last = performance.now();
+    ui.waitT = 1;
     requestAnimationFrame(tick);
     setInterval(refreshMood, 60000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+    setInterval(save, 20000);
   })();
 }
 if (typeof module !== 'undefined') {
   module.exports = {
-    ITEMS, ITEM, TIERS, TAGS, buildHero, createBattle, battleStep, makeFoes, newRun, rollShop, canBuy, buyOffer,
-    sellItem, finishBattle, slotsFor, activeSets, tagCounts, sellValue, ROUNDS, MAX_LEVEL, LEVEL_MULT,
+    ITEMS, ITEM, TIERS, TAGS, TRAINING, POWERUPS, buildHero, createBattle, battleStep, makeFoes, freshState, buffsFor, rollOffer, choosePower,
+    gainItem, rollShop, buyShop, buyTraining, resolveFight, simulateAway, equippedItems, slotsFor, trainCost,
+    shopPrice, scrapValue, isBoss, setState: (s) => { S = s; }, getState: () => S,
   };
 }

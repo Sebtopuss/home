@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- No more runs that reset: endless levels you can move between, with auto-fight and push forward
+  (up after a win, back a level after a loss to grind gear).
+- Loot drops into a permanent stash, items level up to ★5, and equip slots grow with your best level.
+- Training upgrades and a shop that scale with your progress.
+- Pick one of 3 power-ups every 5 wins. They last 25 fights and stack.
+- Seb keeps fighting while you're away (up to 8 hours).
+- Starts a fresh save; the sticker album carries over.
+
 ## 0.2.0
 
 - Now an autobattler: Seb's Epic Auto Zoomies. 15 fights and 5 bosses per run, a shop with rerolls,

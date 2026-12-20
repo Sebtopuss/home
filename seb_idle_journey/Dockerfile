@@ -1,5 +1,5 @@
 FROM node:24-alpine
-ARG BUILD_VERSION=0.2.0
+ARG BUILD_VERSION=0.3.0
 LABEL io.hass.type="addon" io.hass.version="${BUILD_VERSION}" org.opencontainers.image.source="https://github.com/Sebtopuss/home"
 ENV NODE_ENV=production
 WORKDIR /app

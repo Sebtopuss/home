@@ -14,77 +14,82 @@
       <p class="tag" id="tagline">An adventure of truly moderate proportions.</p>
     </div>
     <div class="wallet">
-      <div class="pill hearts" title="Hearts: lose a fight, lose a heart"><b id="hearts"></b></div>
       <div class="pill gold" title="Treats"><span>🦴</span><b id="gold">0</b></div>
-      <div class="pill wins" title="Runs won"><span>🏆</span><b id="wins">0</b></div>
+      <div class="pill best" title="Highest level unlocked"><span>🏁</span><b id="best">1</b></div>
       <div class="pill mood" id="moodPill" hidden title="Pup's mood in the house gives a small buff"><span>🐾</span><b id="mood"></b></div>
     </div>
   </header>
 
   <main>
-      <section class="stage">
-        <div class="zone-bar">
-          <div>
-            <div class="zone" id="zoneName">The Living Room</div>
-            <div class="sub" id="stageLabel"></div>
-          </div>
-          <div class="badge" id="fatigue" hidden>😴 Bedtime: everyone is getting sleepy</div>
+    <section class="stage">
+      <div class="zone-bar">
+        <div>
+          <div class="zone" id="zoneName">The Living Room</div>
+          <div class="sub" id="levelTag"></div>
         </div>
-        <div class="arena" id="arena">
-          <div class="ground"></div>
-          <div class="fighter hero" id="hero">
-            <div class="bubble" id="heroBubble" hidden></div>
-            <img id="heroImg" alt="Seb">
-            <div class="fallback">🐶</div>
-            <div class="hp"><i id="heroHp"></i><s id="heroShield"></s></div>
-            <div class="hptext" id="heroHpText"></div>
-            <div class="name">Seb</div>
-          </div>
-          <div class="fighter enemy gone" id="enemy">
-            <div class="emoji" id="enemyEmoji"></div>
-            <div class="hp"><i id="enemyHp"></i></div>
-            <div class="hptext" id="enemyHpText"></div>
-            <div class="name" id="enemyName"></div>
-            <div class="traits" id="enemyTraits"></div>
-          </div>
-          <div class="queue" id="foeQueue"></div>
-          <div class="floaters" id="floaters"></div>
-          <div class="toast" id="toast" hidden></div>
+        <div class="levelsel">
+          <button id="lvlDown" class="ghost" title="Go back a level">◀</button>
+          <div class="lvl"><small>Level</small><b id="levelNum">1</b></div>
+          <button id="lvlUp" class="ghost" title="Go up a level">▶</button>
+          <button id="lvlMax" class="ghost" title="Jump to your highest level">⏭</button>
         </div>
-        <div class="actions">
-          <div class="next" id="nextUp"></div>
-          <div class="btns">
-            <div class="speed" id="speedBox" hidden>
-              <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
-            </div>
-            <button id="newRunBtn" class="primary" hidden>🐾 New run</button>
-            <button id="fightBtn" class="primary big" hidden>⚔️ Fight!</button>
-          </div>
+      </div>
+      <div class="arena" id="arena">
+        <div class="ground"></div>
+        <div class="buffs" id="buffs"></div>
+        <div class="badge fatigue" id="fatigue" hidden>😴 Bedtime: everyone is getting sleepy</div>
+        <div class="fighter hero" id="hero">
+          <div class="bubble" id="heroBubble" hidden></div>
+          <img id="heroImg" alt="Seb">
+          <div class="fallback">🐶</div>
+          <div class="hp"><i id="heroHp"></i><s id="heroShield"></s></div>
+          <div class="hptext" id="heroHpText"></div>
+          <div class="name">Seb</div>
         </div>
-      </section>
+        <div class="fighter enemy gone" id="enemy">
+          <div class="emoji" id="enemyEmoji"></div>
+          <div class="hp"><i id="enemyHp"></i></div>
+          <div class="hptext" id="enemyHpText"></div>
+          <div class="name" id="enemyName"></div>
+          <div class="traits" id="enemyTraits"></div>
+        </div>
+        <div class="queue" id="foeQueue"></div>
+        <div class="floaters" id="floaters"></div>
+        <div class="toast" id="toast" hidden></div>
+      </div>
+      <div class="pickbox" id="offer" hidden>
+        <h2>Pick a power-up</h2>
+        <div class="pcards" id="offerCards"></div>
+      </div>
+      <div class="actions">
+        <label class="toggle"><input type="checkbox" id="autoFight" checked> Auto-fight</label>
+        <label class="toggle" title="Move up a level after a win, drop back a level after a loss"><input type="checkbox" id="pushOn" checked> Push forward</label>
+        <div class="btns">
+          <div class="speed" id="speedBox">
+            <button data-speed="1" class="on">1×</button><button data-speed="2">2×</button><button data-speed="4">4×</button>
+          </div>
+          <button id="fightBtn" class="primary big" hidden>⚔️ Fight!</button>
+        </div>
+      </div>
+    </section>
 
-      <section class="build">
-        <div class="build-head"><h2>Seb's backpack</h2><span id="slotCount"></span></div>
-        <div class="backpack" id="backpack"></div>
-        <div class="detail" id="detail" hidden></div>
-        <div class="stats" id="stats"></div>
-        <h3>Set bonuses</h3>
-        <div class="sets" id="sets"></div>
-        <div class="unused" id="unusedSets"></div>
-      </section>
-
-    <section class="panel" id="shopPanel">
+    <section class="panel">
       <nav class="tabs">
         <button data-tab="shop" class="on">Shop</button>
-        <button data-tab="album">Sticker album</button>
+        <button data-tab="train">Training</button>
+        <button data-tab="album">Stickers</button>
         <button data-tab="log">Legends</button>
       </nav>
       <div class="tab on" id="tab-shop">
         <div class="shop-head">
-          <p class="hint">Tap an item to buy it. Buying one you already own levels it up (up to ★3).</p>
-          <button id="rerollBtn" class="ghost" hidden>🎲 Reroll</button>
+          <p class="hint">New offers after every boss. Buying an item you own levels it up (up to ★5).</p>
+          <button id="rerollBtn" class="ghost">🎲 New offers</button>
         </div>
         <div class="shop" id="shop"></div>
+      </div>
+      <div class="tab" id="tab-train">
+        <p class="hint">Training never resets and makes everything Seb has stronger.</p>
+        <div id="training"></div>
       </div>
       <div class="tab" id="tab-album">
         <p class="hint">Every sticker Seb shows is collected here. <span id="albumCount"></span></p>
@@ -95,6 +100,18 @@
         <ol class="log" id="log"></ol>
       </div>
     </section>
+
+    <section class="build">
+      <div class="build-head"><h2>Equipped</h2><span id="slotCount"></span></div>
+      <div class="backpack" id="equipped"></div>
+      <div class="detail" id="detail" hidden></div>
+      <div class="stats" id="stats"></div>
+      <h3>Set bonuses</h3>
+      <div class="sets" id="sets"></div>
+      <div class="unused" id="unusedSets"></div>
+      <div class="build-head stash-head"><h2>Stash</h2><span id="stashCount"></span></div>
+      <div class="stash" id="stash"></div>
+    </section>
   </main>
 
   <div class="modal" id="modal" hidden>
@@ -102,7 +119,6 @@
       <img id="modalImg" alt="" onerror="this.hidden=true">
       <h2 id="modalTitle"></h2>
       <p id="modalText"></p>
-      <button class="primary" id="modalNewRun" hidden>🐾 New run</button>
       <button class="primary" id="modalOk">Arf!</button>
     </div>
   </div>

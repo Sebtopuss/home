@@ -1,29 +1,33 @@
 # Seb's Epic Auto Zoomies
 
-A tiny parody autobattler. You build Seb a loadout from household items, then he fights his
-way through the house by himself: dust bunnies, lost socks, the Mailman and, finally, THE BATH.
-It opens from the Home Assistant sidebar (**Seb's Zoomies**).
+A tiny parody idle autobattler. Seb fights his way through the house level after level, by himself:
+dust bunnies, lost socks, the Mailman, THE BATH, and then it loops with tougher Ascended, Mega and
+Ultra versions. It opens from the Home Assistant sidebar (**Seb's Zoomies**).
 
-## How a run works
+## How it plays
 
-- 15 fights in 5 rooms. Every third fight is a boss. You have 4 hearts; losing a fight costs one.
-- Before each fight you visit the shop: 5 items, reroll for 1 🦴. Every fight pays treats, wins pay more.
-- The backpack holds 5 items (6 after the first boss, 7 after the third). Tap an item to see it or sell it.
-- Buying an item you already own levels it up, up to ★3.
-- Every item has tags: 🦷 Chomp, 🧸 Fluff, ⚡ Zoomies, 🍕 Snack, 🔊 Squeak, ✨ Sparkle, 💧 Slobber.
-  Own 2, 4 or 6 items with the same tag to unlock that set's bonus. That's where the builds come from:
-  crit Sock of Destiny builds, slobber poison, stun-lock squeaks, unkillable cheese tanks.
-- Foes have traits too: armored, fast, thorny, regenerating, squeaky (stuns Seb), enraging, exploding.
-- Fights past 25 seconds hit bedtime: everyone gets sleepy and takes growing damage.
+- **Levels** never reset. Every 5th level is a boss. Use ◀ ▶ to pick any level you've unlocked.
+- **Auto-fight** repeats fights on its own. With **Push forward** on, Seb moves up a level after a
+  win and drops back a level after a loss, so he grinds gear where he can win.
+- **Loot**: fights drop items, bosses always do. Items go to your stash (30 places). A copy of an
+  item you already own levels it up, up to ★5. Equip up to 5 items (6 after level 10, 7 after 25,
+  8 after 50). Tap an item to equip, unequip or scrap it.
+- **Set bonuses**: every item has tags (🦷 Chomp, 🧸 Fluff, ⚡ Zoomies, 🍕 Snack, 🔊 Squeak, ✨ Sparkle,
+  💧 Slobber). Equip 2, 4 or 6 with the same tag for a bonus. That's where builds come from.
+- **Treats** buy training (permanent ×1.10 damage or HP per level, attack speed, more treats) and
+  items in the shop, which gets new offers after every boss.
+- **Power-ups**: every 5 wins you pick one of 3. Each lasts 25 fights, and picking the same one again
+  stacks it up to 3×. Golden ✨ shiny ones are twice as strong.
+- **While you're away** (up to 8 hours) Seb keeps fighting with auto-fight on. You get a summary
+  when you come back.
 
-If `sensor.pup_heart_mood` exists, Pup's mood gives a small buff (happy: extra starting treats,
-grumpy: more bite, sad: more HP, sleepy: a free reroll in every shop).
+If `sensor.pup_heart_mood` exists, Pup's mood gives a small buff (happy: more treats, grumpy: more
+damage, sad: more HP, sleepy: more loot while you're away).
 
 ## Stickers
 
 Seb is drawn with the stickers already in Home Assistant at `/config/www/pup-ai/expressions/*.png`
-(the Pup AI set). The add-on reads them read-only. His face follows the fight, and every sticker
-he shows goes into the sticker album.
+(the Pup AI set). The add-on reads them read-only. Every sticker he shows goes into the sticker album.
 
 ## Save
 
