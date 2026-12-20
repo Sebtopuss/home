@@ -82,6 +82,7 @@ test('reconnects after a drop, connected is false meanwhile, and calls reject wh
   await until(() => c.connected);
   ha.drop();
   await until(() => !c.connected);
+  assert.match(c.lastCloseReason, /^close code \d+/);
   await assert.rejects(c.callService('light', 'turn_on', { entity_id: 'light.demo_couch' }), /offline/);
   ha.setState(lamp('on'));
   await until(() => c.connected && c.get('light.demo_couch')?.state === 'on');
@@ -110,6 +111,7 @@ test('a connection that stops answering pings is dropped and reconnected', async
   await until(() => c.connected);
   ha.silent = true;
   await until(() => !c.connected, 2000);
+  assert.equal(c.lastCloseReason, 'stopped answering pings');
   await assert.rejects(c.callService('light', 'turn_on', { entity_id: 'light.demo_couch' }), /offline/);
   ha.silent = false;
   await until(() => c.connected, 3000);

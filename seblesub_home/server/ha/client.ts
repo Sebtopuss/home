@@ -9,6 +9,8 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: Error) => void; time
 
 export class HaClient extends EventTarget {
   connected = false;
+  /** Why the last connection ended, for the log: a WebSocket close code, or that HA stopped answering. */
+  lastCloseReason = '';
   private ws: WebSocket | null = null;
   private nextId = 1;
   private pending = new Map<number, Pending>();
@@ -148,18 +150,18 @@ export class HaClient extends EventTarget {
     try { ws = new WebSocket(this.url); } catch { this.scheduleRetry(); return; }
     this.ws = ws;
     this.authTimer = setTimeout(() => {
-      if (this.ws === ws && !this.connected) { console.warn('Home Assistant did not finish the login in time; reconnecting.'); this.drop(ws); }
+      if (this.ws === ws && !this.connected) { console.warn('Home Assistant did not finish the login in time; retrying.'); this.drop(ws, 'login timed out'); }
     }, this.authTimeoutMs);
     this.authTimer.unref?.();
     ws.addEventListener('message', ev => this.onMessage(ws, String(ev.data)));
-    ws.addEventListener('close', () => this.onClose(ws));
+    ws.addEventListener('close', ev => this.onClose(ws, `close code ${ev.code}${ev.reason ? `, ${ev.reason}` : ''}`));
     ws.addEventListener('error', () => { /* close follows */ });
   }
 
   /** Give up on a socket that hangs: don't wait for a close handshake that may never come. */
-  private drop(ws: WebSocket) {
+  private drop(ws: WebSocket, reason: string) {
     try { ws.close(); } catch { /* already closing */ }
-    this.onClose(ws);
+    this.onClose(ws, reason);
   }
 
   private stopTimers() {
@@ -173,16 +175,16 @@ export class HaClient extends EventTarget {
       if (this.ws !== ws || !this.connected) return;
       this.request({ type: 'ping' }, this.pongTimeoutMs).catch(() => {
         if (this.ws !== ws) return; // already closed for another reason
-        console.warn('Home Assistant stopped answering; reconnecting.');
-        this.drop(ws);
+        this.drop(ws, 'stopped answering pings');
       });
     }, this.heartbeatMs);
     this.heartbeat.unref?.();
   }
 
-  private onClose(ws: WebSocket) {
+  private onClose(ws: WebSocket, reason: string) {
     if (this.ws !== ws) return;
     this.ws = null;
+    this.lastCloseReason = reason;
     this.stopTimers();
     this.subId = null;
     for (const [, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error('Home Assistant is offline.')); }

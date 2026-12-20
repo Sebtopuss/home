@@ -86,6 +86,12 @@ test('artwork is proxied for visible players only', async () => {
   assert.equal((await call('GET', '/api/art/kitchen-speaker')).status, 403, 'needs a session');
 });
 
+test('a garbled artwork or camera address is a bad request, not a device error', async () => {
+  const s = await guest();
+  assert.equal((await call('GET', '/api/art/%E0%A4%A', s)).status, 400);
+  assert.equal((await call('GET', '/api/camera/%E0%A4%A', s)).status, 400);
+});
+
 test('oven runs through the dashboard scripts: own settings, quick starts and cookbook', async () => {
   const s = await guest();
   let r = { status: 0, type: '', text: '' };
