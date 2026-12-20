@@ -19,14 +19,28 @@ export class HaClient extends EventTarget {
   private delay: number;
   private minDelay: number;
   private retryTimer: NodeJS.Timeout | null = null;
+  private authTimer: NodeJS.Timeout | null = null;
+  private heartbeat: NodeJS.Timeout | null = null;
+  private heartbeatMs: number;
+  private pongTimeoutMs: number;
+  private authTimeoutMs: number;
   private url: string;
   private token: string;
 
-  constructor(url: string, token: string, opts: { minDelayMs?: number } = {}) {
+  /**
+   * heartbeatMs: how often to ping HA once logged in; pongTimeoutMs: how long a ping may go unanswered
+   * before the connection counts as dead; authTimeoutMs: how long the login may take. A connection
+   * can hang without ever closing (Wi-Fi blip, HA restart behind the Supervisor proxy), and without
+   * these the app would keep showing stale states until something else broke the socket.
+   */
+  constructor(url: string, token: string, opts: { minDelayMs?: number; heartbeatMs?: number; pongTimeoutMs?: number; authTimeoutMs?: number } = {}) {
     super();
     this.url = url; this.token = token;
     this.minDelay = opts.minDelayMs ?? 1000;
     this.delay = this.minDelay;
+    this.heartbeatMs = opts.heartbeatMs ?? 30_000;
+    this.pongTimeoutMs = opts.pongTimeoutMs ?? 10_000;
+    this.authTimeoutMs = opts.authTimeoutMs ?? 15_000;
   }
 
   start() { this.stopped = false; this.connect(); }
@@ -34,8 +48,12 @@ export class HaClient extends EventTarget {
   stop() {
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
-    this.ws?.close();
+    this.stopTimers();
+    const ws = this.ws;
     this.ws = null;
+    try { ws?.close(); } catch { /* already closed */ }
+    for (const [, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error('Home Assistant is offline.')); }
+    this.pending.clear();
     this.setConnected(false);
   }
 
@@ -129,14 +147,43 @@ export class HaClient extends EventTarget {
     let ws: WebSocket;
     try { ws = new WebSocket(this.url); } catch { this.scheduleRetry(); return; }
     this.ws = ws;
+    this.authTimer = setTimeout(() => {
+      if (this.ws === ws && !this.connected) { console.warn('Home Assistant did not finish the login in time; reconnecting.'); this.drop(ws); }
+    }, this.authTimeoutMs);
+    this.authTimer.unref?.();
     ws.addEventListener('message', ev => this.onMessage(ws, String(ev.data)));
     ws.addEventListener('close', () => this.onClose(ws));
     ws.addEventListener('error', () => { /* close follows */ });
   }
 
+  /** Give up on a socket that hangs: don't wait for a close handshake that may never come. */
+  private drop(ws: WebSocket) {
+    try { ws.close(); } catch { /* already closing */ }
+    this.onClose(ws);
+  }
+
+  private stopTimers() {
+    if (this.authTimer) { clearTimeout(this.authTimer); this.authTimer = null; }
+    if (this.heartbeat) { clearInterval(this.heartbeat); this.heartbeat = null; }
+  }
+
+  private startHeartbeat(ws: WebSocket) {
+    if (this.heartbeat) clearInterval(this.heartbeat);
+    this.heartbeat = setInterval(() => {
+      if (this.ws !== ws || !this.connected) return;
+      this.request({ type: 'ping' }, this.pongTimeoutMs).catch(() => {
+        if (this.ws !== ws) return; // already closed for another reason
+        console.warn('Home Assistant stopped answering; reconnecting.');
+        this.drop(ws);
+      });
+    }, this.heartbeatMs);
+    this.heartbeat.unref?.();
+  }
+
   private onClose(ws: WebSocket) {
     if (this.ws !== ws) return;
     this.ws = null;
+    this.stopTimers();
     this.subId = null;
     for (const [, p] of this.pending) { clearTimeout(p.timer); p.reject(new Error('Home Assistant is offline.')); }
     this.pending.clear();
@@ -156,12 +203,16 @@ export class HaClient extends EventTarget {
     if (m.type === 'auth_required') { ws.send(JSON.stringify({ type: 'auth', access_token: this.token })); return; }
     if (m.type === 'auth_invalid') { console.error('Home Assistant rejected the add-on token.'); ws.close(); return; }
     if (m.type === 'auth_ok') {
+      if (this.ws !== ws) return;
+      if (this.authTimer) { clearTimeout(this.authTimer); this.authTimer = null; }
       this.delay = this.minDelay;
       this.setConnected(true);
+      this.startHeartbeat(ws);
       void this.subscribe();
       return;
     }
-    if (m.type === 'result' && m.id !== undefined) {
+    if ((m.type === 'result' || m.type === 'pong') && m.id !== undefined) {
+      if (m.type === 'pong') m.success = true;
       const p = this.pending.get(m.id); if (!p) return;
       clearTimeout(p.timer); this.pending.delete(m.id);
       if (m.success) p.resolve(m.result); else p.reject(new Error(m.error?.message ?? 'failed'));

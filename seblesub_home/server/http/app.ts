@@ -276,7 +276,8 @@ export function createApp(deps: AppDeps): Server {
   linkTimer.unref();
   store.onChange(c => { watchAll(c); schedulePush(); void refreshOvens(); alarms.prune(new Set(c.devices.filter(d => d.type === 'alarm').map(d => d.id))); });
   void refreshOvens();
-  const keepAlive = setInterval(() => { for (const c of clients) c.res.write(': ping\n\n'); pushAll(); void pup.probe(); }, 25_000);
+  // A named event rather than an SSE comment, so phones can tell a live stream from a frozen one.
+  const keepAlive = setInterval(() => { for (const c of clients) c.res.write('event: ping\ndata: 1\n\n'); pushAll(); void pup.probe(); }, 25_000);
   keepAlive.unref();
   void pup.probe();
 

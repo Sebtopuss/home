@@ -28,36 +28,58 @@ export function applyTheme(next: Theme = theme.value) {
 }
 
 // ---- live view over Server-Sent Events ----
+// The server sends a "ping" event every 25 s. A phone that was locked or switched networks can be left
+// with a stream that looks open but is dead, which would show stale states forever, so the stream is
+// restarted when nothing has been heard for a while, and straight away when the app comes back on screen.
+export const STALE_MS = 70_000;
+export const WAKE_MS = 35_000;
 let source: EventSource | null = null;
 let retry: ReturnType<typeof setTimeout> | undefined;
+let watchdog: ReturnType<typeof setInterval> | undefined;
 let failures = 0;
+let lastHeard = 0;
+let generation = 0;
+const heard = () => { lastHeard = Date.now(); };
 
 export async function connect() {
+  const mine = ++generation;
   clearTimeout(retry);
   source?.close();
+  source = null;
+  watchdog ??= setInterval(() => {
+    if (source && Date.now() - lastHeard > STALE_MS) void connect();
+  }, 10_000);
   try { await api.session(); }
   catch (e) {
+    if (mine !== generation) return; // a newer connect() took over
     link.value = 'lost';
     if (!view.value) bootError.value = errorText(e);
     retry = setTimeout(connect, Math.min(15000, 2000 * ++failures));
     return;
   }
+  if (mine !== generation) return;
   bootError.value = null;
-  source = new EventSource('/api/events');
-  source.addEventListener('view', ev => {
+  heard();
+  const es = new EventSource('/api/events');
+  source = es;
+  es.addEventListener('view', ev => {
+    heard();
     failures = 0;
     link.value = 'live';
     view.value = JSON.parse((ev as MessageEvent).data);
   });
-  source.onerror = () => {
+  es.addEventListener('ping', heard);
+  es.onerror = () => {
+    if (source !== es) return;
     link.value = 'lost';
     // The browser retries on its own; if that keeps failing the session may be gone, so start over.
-    if (++failures >= 3) { source?.close(); retry = setTimeout(connect, 3000); }
+    if (++failures >= 3) { es.close(); retry = setTimeout(connect, 3000); }
   };
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && link.value !== 'live') void connect();
+  if (document.visibilityState !== 'visible') return;
+  if (link.value !== 'live' || Date.now() - lastHeard > WAKE_MS) void connect();
 });
 
 // ---- the one device popup ----

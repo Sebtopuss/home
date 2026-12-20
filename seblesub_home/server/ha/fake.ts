@@ -18,6 +18,8 @@ export interface FakeHa {
   calls: { domain: string; service: string; data: Record<string, unknown> }[];
   drop(): void;
   failCalls: boolean;
+  /** Stop answering anything, like a connection that hangs without closing. */
+  silent: boolean;
   close(): Promise<void>;
 }
 
@@ -89,7 +91,7 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
   const calls: FakeHa['calls'] = [];
   const todos = new Map(Object.entries(opts.todos ?? {}).map(([k, v]) => [k, v.map(x => ({ ...x }))]));
   const token = opts.token ?? 'test-token';
-  const fake = { failCalls: false } as { failCalls: boolean };
+  const fake = { failCalls: false, silent: false } as { failCalls: boolean; silent: boolean };
 
   const compressed = (s: EntityState) => ({ s: s.state, a: s.attributes, c: '', lc: 0, lu: 0 });
   const push = (s: EntityState) => {
@@ -120,9 +122,10 @@ export async function startFakeHa(initial: EntityState[], opts: { areas?: FakeAr
     sockets.add(socket); subs.set(socket, []);
     let authed = false;
     const send = (m: unknown) => socket.write(frame(JSON.stringify(m)));
-    send({ type: 'auth_required', ha_version: 'fake' });
+    if (!fake.silent) send({ type: 'auth_required', ha_version: 'fake' });
     const st = { buf: Buffer.alloc(0) };
     socket.on('data', chunk => {
+      if (fake.silent) return;
       st.buf = Buffer.concat([st.buf, chunk]);
       for (const f of readFrames(st)) {
         if (f.op === 8) { socket.end(); return; }
