@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1
+
+- Power-up pool grown from 10 to 22: Bone Armor, Vampire Nibble, Prickly Fur, Crit Crunch, Zoomie Rage,
+  Slow-mo Stare, First Strike, Gotcha!, Double Bite, Power Nap, Party Hat and Certified Goofball.
+
 ## 0.3.0
 
 - No more runs that reset: endless levels you can move between, with auto-fight and push forward
