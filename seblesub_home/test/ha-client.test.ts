@@ -100,3 +100,45 @@ test('listEntities joins registry names and areas', async () => {
   await assert.rejects(c.fetchPath('/local/x.png'));
   c.stop(); await ha.close();
 });
+
+test('a connection that stops answering pings is dropped and reconnected', async () => {
+  const ha = await startFakeHa([lamp()]);
+  const c = new HaClient(ha.url, 'test-token', { minDelayMs: 20, heartbeatMs: 50, pongTimeoutMs: 50, authTimeoutMs: 100 });
+  const changes: boolean[] = [];
+  c.addEventListener('connection', e => changes.push((e as CustomEvent<boolean>).detail));
+  c.watch(['light.demo_couch']); c.start();
+  await until(() => c.connected);
+  ha.silent = true;
+  await until(() => !c.connected, 2000);
+  await assert.rejects(c.callService('light', 'turn_on', { entity_id: 'light.demo_couch' }), /offline/);
+  ha.silent = false;
+  await until(() => c.connected, 3000);
+  ha.setState(lamp('on'));
+  await until(() => c.get('light.demo_couch')?.state === 'on');
+  assert.deepEqual(changes, [true, false, true]);
+  c.stop(); await ha.close();
+});
+
+test('a healthy connection keeps answering pings and stays up', async () => {
+  const ha = await startFakeHa([lamp()]);
+  const c = new HaClient(ha.url, 'test-token', { heartbeatMs: 30, pongTimeoutMs: 100 });
+  const changes: boolean[] = [];
+  c.addEventListener('connection', e => changes.push((e as CustomEvent<boolean>).detail));
+  c.start();
+  await until(() => c.connected);
+  await new Promise(r => setTimeout(r, 300));
+  assert.deepEqual(changes, [true]);
+  c.stop(); await ha.close();
+});
+
+test('a server that never finishes the login is given up on and retried', async () => {
+  const ha = await startFakeHa([lamp()]);
+  ha.silent = true;
+  const c = new HaClient(ha.url, 'test-token', { minDelayMs: 20, authTimeoutMs: 80 });
+  c.start();
+  await new Promise(r => setTimeout(r, 150));
+  assert.equal(c.connected, false);
+  ha.silent = false;
+  await until(() => c.connected, 3000);
+  c.stop(); await ha.close();
+});

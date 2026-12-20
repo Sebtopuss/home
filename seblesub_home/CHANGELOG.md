@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.17
+
+- Steadier connection to Home Assistant: the app now checks every 30 seconds that Home Assistant is
+  still answering. A link that hangs without closing (after a Wi-Fi blip or a Home Assistant restart)
+  is noticed within about 40 seconds and reconnected, instead of quietly showing old states.
+- Phones catch up straight away: when you unlock your phone or switch back to the app after a while,
+  it fetches the latest states at once, and a live view that has gone quiet restarts on its own.
+
 ## 1.0.0-beta.16
 
 - Compact device menus: lights, TVs, the PC, the Xbox, the oven and the 3D printer keep their main
