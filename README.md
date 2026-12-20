@@ -4,6 +4,6 @@ Phone-first Home Assistant add-on: no-login guest controls on the home Wi-Fi, an
 
 Install: Settings → Add-ons → Add-on store → ⋮ → Repositories → add this repository's URL, then install **Seblesub Home 2**. See `seblesub_home/DOCS.md`.
 
-## Seb's Epic Idle Zoomies
+## Seb's Epic Auto Zoomies
 
-A tiny parody idle RPG starring Seb, in the Home Assistant sidebar. Install **Seb's Epic Idle Zoomies** from the same repository. See `seb_idle_journey/DOCS.md`.
+A tiny parody autobattler starring Seb, in the Home Assistant sidebar. Install **Seb's Epic Auto Zoomies** from the same repository. See `seb_idle_journey/DOCS.md`.

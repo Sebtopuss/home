@@ -1,4 +1,4 @@
-// Seb's Epic Idle Zoomies: a tiny zero-dependency server for the Home Assistant add-on.
+// Seb's Epic Auto Zoomies: a tiny zero-dependency server for the Home Assistant add-on.
 // Serves the game, Seb's stickers (read-only from Home Assistant's www folder), one save file,
 // and Pup's current mood for a small in-game buff.
 import { createServer } from 'node:http';
@@ -117,5 +117,5 @@ export const server = createServer(async (req, res) => {
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  server.listen(PORT, () => console.log(`Seb's Epic Idle Zoomies on :${PORT}, stickers from ${STICKER_DIR}`));
+  server.listen(PORT, () => console.log(`Seb's Epic Auto Zoomies on :${PORT}, stickers from ${STICKER_DIR}`));
 }
