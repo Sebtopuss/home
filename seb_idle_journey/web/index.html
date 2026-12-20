@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Seb's Epic Idle Zoomies</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E%F0%9F%90%BE%3C/text%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="top">
+    <div class="title">
+      <h1>Seb's <em>Epic</em> Idle Zoomies</h1>
+      <p class="tag" id="tagline">An adventure of truly moderate proportions.</p>
+    </div>
+    <div class="wallet">
+      <div class="pill gold" title="Treats"><span>🦴</span><b id="gold">0</b></div>
+      <div class="pill bones" title="Dream Bones (from Big Naps)"><span>💤</span><b id="bones">0</b></div>
+      <div class="pill mood" id="moodPill" hidden title="Pup's mood in the house gives a buff"><span>🐾</span><b id="mood"></b></div>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" id="stage">
+      <div class="zone-bar">
+        <div>
+          <div class="zone" id="zoneName">The Living Room</div>
+          <div class="sub" id="stageLabel">Stage 1 · Wave 1/10</div>
+        </div>
+        <div class="boss-timer" id="bossTimer" hidden>⏱ <b id="bossTime">30</b>s</div>
+      </div>
+      <div class="arena" id="arena">
+        <div class="ground"></div>
+        <div class="fighter hero" id="hero">
+          <div class="bubble" id="heroBubble" hidden></div>
+          <img id="heroImg" alt="Seb">
+          <div class="fallback" id="heroFallback">🐶</div>
+          <div class="hp"><i id="heroHp"></i></div>
+          <div class="name">Seb · Lv <span id="heroLv">1</span></div>
+        </div>
+        <button class="fighter enemy" id="enemy" title="Boop it!">
+          <div class="emoji" id="enemyEmoji">🧦</div>
+          <div class="hp"><i id="enemyHp"></i></div>
+          <div class="name" id="enemyName">Lost Sock</div>
+        </button>
+        <div class="floaters" id="floaters"></div>
+      </div>
+      <div class="stage-actions">
+        <button id="bossBtn" class="ghost" hidden>👑 Challenge the boss again</button>
+        <label class="toggle"><input type="checkbox" id="autoAdvance" checked> Keep zooming forward</label>
+      </div>
+      <div class="skills" id="skills"></div>
+    </section>
+
+    <section class="panel">
+      <nav class="tabs">
+        <button data-tab="upgrades" class="on">Upgrades</button>
+        <button data-tab="nap">Big Nap</button>
+        <button data-tab="album">Sticker album</button>
+        <button data-tab="log">Legends</button>
+      </nav>
+      <div class="tab on" id="tab-upgrades">
+        <div class="buy-amount">Buy <button data-amt="1" class="on">×1</button><button data-amt="10">×10</button><button data-amt="max">Max</button></div>
+        <div id="upgrades"></div>
+      </div>
+      <div class="tab" id="tab-nap">
+        <div class="nap">
+          <img src="stickers/hug.png" alt="" class="nap-img" onerror="this.remove()">
+          <p>Seb is tired. Seb has zoomed enough. Take a <b>Big Nap</b>: back to stage 1 with no treats or upgrades, but Seb dreams up <b>Dream Bones</b>. Every bone gives <b>+10%</b> bite and treats, forever.</p>
+          <p>Best stage so far: <b id="bestStage">1</b>. A nap now gives <b id="napGain">0</b> 💤 (needs stage 15).</p>
+          <button id="napBtn" class="primary">😴 Take a Big Nap</button>
+        </div>
+      </div>
+      <div class="tab" id="tab-album">
+        <p class="hint">Every sticker Seb shows during the journey is collected here. <span id="albumCount"></span></p>
+        <div class="album" id="album"></div>
+      </div>
+      <div class="tab" id="tab-log">
+        <ol class="log" id="log"></ol>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal" id="modal" hidden>
+    <div class="card">
+      <img id="modalImg" alt="" onerror="this.hidden=true">
+      <h2 id="modalTitle"></h2>
+      <p id="modalText"></p>
+      <button class="primary" id="modalOk">Arf!</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
