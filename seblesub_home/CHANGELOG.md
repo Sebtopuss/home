@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.0-beta.18
+
+- Clearer log: every line starts with the date and time, a lost connection says why (Home Assistant
+  closed it, or stopped answering), and stopping the app says "Stopping." instead of looking like a
+  lost connection.
+- A garbled artwork or camera address now gets a plain "invalid address" answer instead of a
+  "device did not respond" error.
+
 ## 1.0.0-beta.17
 
 - Steadier connection to Home Assistant: the app now checks every 30 seconds that Home Assistant is

@@ -43,6 +43,11 @@ class HttpError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
+/** decodeURIComponent that turns a garbled address into a 400 instead of a crash-shaped 502. */
+function decodePart(part: string): string {
+  try { return decodeURIComponent(part); } catch { throw new HttpError(400, 'Invalid address.'); }
+}
+
 const COOKIE = 'sh_sid';
 const SUGGESTED: Record<string, DeviceType> = { light: 'light', switch: 'switch', input_boolean: 'switch', fan: 'fan', climate: 'climate', media_player: 'media', vacuum: 'vacuum', scene: 'scene', script: 'script', sensor: 'sensor', weather: 'sensor', binary_sensor: 'binary_sensor', automation: 'alarm' };
 const IMAGE_TYPES: Record<string, string> = { '.png': 'image/png', '.webp': 'image/webp', '.gif': 'image/gif', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.svg': 'image/svg+xml' };
@@ -313,7 +318,9 @@ export function createApp(deps: AppDeps): Server {
   async function serveAvatar(res: ServerResponse) {
     const pic = ha.get(avatarEntity)?.attributes.entity_picture;
     if (typeof pic !== 'string' || !pic.startsWith('/local/')) throw new HttpError(404, 'Pup has no picture right now.');
-    const file = normalize(join(wwwDir, decodeURIComponent(pic.slice(7).split('?')[0])));
+    let rel: string;
+    try { rel = decodeURIComponent(pic.slice(7).split('?')[0]); } catch { throw new HttpError(404, 'Pup has no picture right now.'); }
+    const file = normalize(join(wwwDir, rel));
     const type = IMAGE_TYPES[extname(file).toLowerCase()];
     if (!file.startsWith(wwwDir + sep) || !type) throw new HttpError(404, 'Pup has no picture right now.');
     let data: Buffer;
@@ -406,8 +413,8 @@ export function createApp(deps: AppDeps): Server {
     }
     if (method === 'GET' && path === '/api/pup/thread') return json(res, 200, { messages: threads.get(sessions.key(sid)) });
     if (method === 'GET' && path === '/api/pup/avatar') return serveAvatar(res);
-    if (method === 'GET' && path.startsWith('/api/art/')) return serveArt(res, decodeURIComponent(path.slice(9)), roleOf(sid));
-    if (method === 'GET' && path.startsWith('/api/camera/')) return serveCamera(res, decodeURIComponent(path.slice(12)), roleOf(sid));
+    if (method === 'GET' && path.startsWith('/api/art/')) return serveArt(res, decodePart(path.slice(9)), roleOf(sid));
+    if (method === 'GET' && path.startsWith('/api/camera/')) return serveCamera(res, decodePart(path.slice(12)), roleOf(sid));
     if (method === 'GET' && path === '/api/list') {
       const entity = extras?.shopping;
       if (!entity) throw new HttpError(404, 'No shopping list.');
