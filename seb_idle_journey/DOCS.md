@@ -16,8 +16,11 @@ Ultra versions. It opens from the Home Assistant sidebar (**Seb's Zoomies**).
   💧 Slobber). Equip 2, 4 or 6 with the same tag for a bonus. That's where builds come from.
 - **Treats** buy training (permanent ×1.10 damage or HP per level, attack speed, more treats) and
   items in the shop, which gets new offers after every boss.
-- **Power-ups**: every 5 wins you pick one of 3. Each lasts 25 fights, and picking the same one again
+- **Power-ups**: every 5 wins you pick one of 3, drawn at random from a pool of 22 (Zoomies Surge, Vampire
+  Nibble, Double Bite, Power Nap, Gotcha!, Prickly Fur, Party Hat, Certified Goofball and more). Each lasts 25 fights, and picking the same one again
   stacks it up to 3×. Golden ✨ shiny ones are twice as strong.
+- **Pause** (button, or the space bar) freezes everything, including fights while you're away, until
+  you resume.
 - **While you're away** (up to 8 hours) Seb keeps fighting with auto-fight on. You get a summary
   when you come back.
 

@@ -96,6 +96,18 @@ const POWERUPS = {
   snack: { name: 'Snack Pack', icon: '🍖', sticker: 'pizza_goblin', per: 0.015, text: (v) => `Heal ${(v * 100).toFixed(1)}% max HP/s`, apply: (b, v) => { b.regenPct += v; } },
   squeak: { name: 'Mega Squeak', icon: '📣', sticker: 'arf', per: 0.6, text: (v) => `Every 5s: stun the foe ${v.toFixed(1)}s`, apply: (b, v) => { b.squeak += v; } },
   slobber: { name: 'Slobber Storm', icon: '💦', sticker: 'blep', per: 1.5, text: (v) => `Bites add +${v.toFixed(1)} slobber`, apply: (b, v) => { b.slobber += v; } },
+  armor: { name: 'Bone Armor', icon: '🦴', sticker: 'arms_crossed', per: 0.12, text: (v) => `Take ${pct(v)} less damage`, apply: (b, v) => { b.dr += v; } },
+  vampire: { name: 'Vampire Nibble', icon: '🧛', sticker: 'playful_nibble', per: 0.08, text: (v) => `Heal ${pct(v)} of bite damage`, apply: (b, v) => { b.lifesteal += v; } },
+  prickly: { name: 'Prickly Fur', icon: '🌵', sticker: 'doubt', per: 0.3, text: (v) => `Reflect ${pct(v)} of damage taken`, apply: (b, v) => { b.reflect += v; } },
+  crunch: { name: 'Crit Crunch', icon: '💥', sticker: 'sparkle', per: 0.6, text: (v) => `Crits deal +${v.toFixed(1)}× more`, apply: (b, v) => { b.critX += v; } },
+  rage: { name: 'Zoomie Rage', icon: '😤', sticker: 'arms_crossed', per: 0.5, text: (v) => `+${pct(v)} damage below 50% HP`, apply: (b, v) => { b.rage += v; } },
+  slowmo: { name: 'Slow-mo Stare', icon: '🐢', sticker: 'doubt', per: 0.12, text: (v) => `Foes attack ${pct(v)} slower`, apply: (b, v) => { b.foeSlow += v; } },
+  first: { name: 'First Strike', icon: '🏁', sticker: 'arf', per: 3, text: (v) => `Each new foe takes a free ${v.toFixed(0)}× bite`, apply: (b, v) => { b.firstStrike += v; } },
+  execute: { name: 'Gotcha!', icon: '🎯', sticker: 'uno_reverse', per: 0.06, text: (v) => `Foes below ${pct(v)} HP get bitten instantly`, apply: (b, v) => { b.execute += v; } },
+  double: { name: 'Double Bite', icon: '🐾', sticker: 'blep', per: 0.15, text: (v) => `${pct(Math.min(v, 0.9))} chance to bite twice`, apply: (b, v) => { b.double += v; } },
+  nap: { name: 'Power Nap', icon: '💤', sticker: 'hug', per: 0.25, text: (v) => `Once per fight: get back up with ${pct(Math.min(v, 1))} HP`, apply: (b, v) => { b.revive += v; } },
+  party: { name: 'Party Hat', icon: '🎉', sticker: 'laughing', per: 0.12, text: (v) => `+${pct(v)} damage, HP and attack speed`, apply: (b, v) => { b.dmg += v; b.hp += v; b.aps += v; } },
+  derp: { name: 'Certified Goofball', icon: '🤪', sticker: 'derp', per: 0.25, text: (v) => `Foes miss ${pct(Math.min(v * 0.6, 0.6))} of attacks (they’re laughing)`, apply: (b, v) => { b.dodge += Math.min(v * 0.6, 0.6); } },
 };
 const POWER_KEYS = Object.keys(POWERUPS);
 const POWER_EVERY = 5; // wins between power-up picks
@@ -224,6 +236,17 @@ function buildHero(items, train = {}, buff = {}) {
   }
   h.dmgPct += h.dmgPerChomp * counts.chomp;
   h.crit += buff.crit || 0;
+  h.critX += buff.critX || 0;
+  h.dr = Math.min(0.75, buff.dr || 0);
+  h.lifesteal = buff.lifesteal || 0;
+  h.reflect = buff.reflect || 0;
+  h.rage = buff.rage || 0;
+  h.foeSlow = Math.min(0.6, buff.foeSlow || 0);
+  h.firstStrike = buff.firstStrike || 0;
+  h.execute = Math.min(0.3, buff.execute || 0);
+  h.double = Math.min(0.9, buff.double || 0);
+  h.revive = Math.min(1, buff.revive || 0);
+  h.dodge = buff.dodge || 0;
   h.regenPct += buff.regenPct || 0;
   h.slobberOnHit += buff.slobber || 0;
   if (buff.squeak) h.fx.push({ every: 5, kind: 'stun', amt: buff.squeak, src: '📣', t: 0 });
@@ -296,20 +319,26 @@ function dealToFoe(B, amount, kind) {
   if (B.foeStun > 0 && B.h.stunVuln) d *= 1 + B.h.stunVuln;
   f.hp -= d;
   B.emit('foeHit', { d, kind });
+  if (kind === 'bite' && B.h.lifesteal) heal(B, d * B.h.lifesteal, '🧛');
   if (f.thorns && kind === 'bite') hurtSeb(B, d * f.thorns, 'thorns');
+  if (!B.over && f.hp > 0 && B.h.execute && f.hp < f.maxHp * B.h.execute) { B.emit('execute', {}); f.hp = 0; }
   if (f.hp <= 0 && !B.over) killFoe(B);
   return d;
 }
 function hurtSeb(B, amount, kind) {
   if (B.over) return;
-  let d = kind === 'hit' ? Math.max(amount * 0.1, amount - B.h.armor) : amount;
+  if (kind === 'hit' && B.h.dodge && B.rnd() < B.h.dodge) { B.emit('dodge', {}); return; }
+  let d = kind === 'hit' ? Math.max(amount * 0.1, amount - B.h.armor) * (1 - B.h.dr) : amount;
   const total = d;
+  if (kind === 'hit' && B.h.reflect && curFoe(B)) dealToFoe(B, amount * B.h.reflect, 'thorns');
+  if (B.over) return;
   const absorbed = Math.min(B.shield, d);
   B.shield -= absorbed;
   d -= absorbed;
   B.hp -= d;
   B.emit('sebHit', { d: total, kind, absorbed });
   if (B.h.lowHeal && !B.lowUsed && B.hp > 0 && B.hp < B.h.maxHp * 0.5) { B.lowUsed = true; heal(B, B.h.lowHeal, '🍕'); }
+  if (B.hp <= 0 && B.h.revive && !B.revived) { B.revived = true; B.hp = B.h.maxHp * B.h.revive; B.emit('revive', {}); return; }
   if (B.hp <= 0) { B.hp = 0; B.over = true; B.won = false; B.emit('lose', {}); }
 }
 function heal(B, amt, src) {
@@ -354,6 +383,7 @@ function battleStep(B, dt) {
     if (B.gap <= 0 && curFoe(B)) {
       B.emit('foeArrive', { foe: curFoe(B) });
       for (const f of h.fx) if (f.arrive) applyFx(B, f);
+      if (h.firstStrike) dealToFoe(B, h.dmg * h.firstStrike, 'proc');
     }
     return;
   }
@@ -383,14 +413,17 @@ function battleStep(B, dt) {
     const iv = 1 / h.aps;
     while (B.atkT >= iv) {
       B.atkT -= iv;
-      let d = h.dmg;
-      const crit = B.nextCrit || B.rnd() < h.crit;
-      B.nextCrit = false;
-      if (crit) d *= h.critX;
-      B.slob += h.slobberOnHit;
-      B.emit('bite', { crit });
-      dealToFoe(B, d, 'bite');
-      if (B.over || curFoe(B) !== foe) return;
+      const bites = h.double && B.rnd() < h.double ? 2 : 1;
+      for (let k = 0; k < bites; k++) {
+        let d = h.dmg * (h.rage && B.hp < h.maxHp * 0.5 ? 1 + h.rage : 1);
+        const crit = B.nextCrit || B.rnd() < h.crit;
+        B.nextCrit = false;
+        if (crit) d *= h.critX;
+        B.slob += h.slobberOnHit;
+        B.emit('bite', { crit });
+        dealToFoe(B, d, 'bite');
+        if (B.over || curFoe(B) !== foe) return;
+      }
     }
   }
   if (foe.regen) foe.hp = Math.min(foe.maxHp, foe.hp + foe.maxHp * foe.regen * dt);
@@ -400,7 +433,7 @@ function battleStep(B, dt) {
     if (B.squeakT >= 5) { B.squeakT = 0; B.stunT = 0.5; B.emit('sebStunned', {}); }
   }
   B.foeAtkT += dt;
-  const fiv = 1 / foe.aps;
+  const fiv = 1 / (foe.aps * (1 - h.foeSlow));
   if (B.foeAtkT >= fiv) {
     B.foeAtkT -= fiv;
     let d = foe.dmg;
@@ -420,7 +453,7 @@ const moodBuff = () => (mood && MOODS[mood] ? MOODS[mood][1] : {});
 
 function freshState() {
   return {
-    v: 3, gold: 20, best: 1, level: 1, auto: true, push: true,
+    v: 3, gold: 20, best: 1, level: 1, auto: true, push: true, paused: false,
     items: [], equipped: [], train: { bite: 0, fluff: 0, speed: 0, sense: 0 }, shop: [], shopRolls: 0,
     powers: [], offer: null, powerWins: 0,
     album: {}, legends: [], kills: 0, fights: 0, wins: 0, savedAt: Date.now(),
@@ -431,7 +464,8 @@ let S = freshState();
 const equippedItems = (st = S) => st.equipped.map((u) => st.items.find((it) => it.uid === u)).filter(Boolean);
 function buffsFor(st = S) {
   const m = moodBuff();
-  const b = { aps: 0, dmg: m.dmg || 0, hp: m.hp || 0, crit: 0, gold: m.gold || 0, loot: 0, shieldPct: 0, regenPct: 0, squeak: 0, slobber: 0 };
+  const b = { aps: 0, dmg: m.dmg || 0, hp: m.hp || 0, crit: 0, gold: m.gold || 0, loot: 0, shieldPct: 0, regenPct: 0, squeak: 0, slobber: 0,
+    dr: 0, lifesteal: 0, reflect: 0, critX: 0, rage: 0, foeSlow: 0, firstStrike: 0, execute: 0, double: 0, revive: 0, dodge: 0 };
   for (const p of st.powers || []) POWERUPS[p.kind].apply(b, powerValue(p));
   return b;
 }
@@ -652,6 +686,9 @@ function onBattleEvent(type, e) {
     case 'stun': floater((e.src || '') + ' stun!', 'proc', 'enemy'); if (Math.random() < 0.3) setFace('arf', 0.6); break;
     case 'proc': floater(e.src, 'proc', 'enemy'); break;
     case 'sebStunned': floater('stunned!', 'ouch', 'hero'); setFace('flustered', 0.5); break;
+    case 'dodge': floater('miss!', 'boop', 'hero'); if (Math.random() < 0.2) setFace('derp', 0.6); break;
+    case 'revive': floater('💤 back up!', 'heal', 'hero'); setFace('hug', 1.2); say('not yet!'); break;
+    case 'execute': floater('🎯 gotcha!', 'crit', 'enemy'); setFace('uno_reverse', 0.8); break;
     case 'kill':
       $('enemy').classList.add('gone');
       if (Math.random() < 0.3) say(pick(LINES.kill));
@@ -748,7 +785,12 @@ function renderTop() {
   }
   $('autoFight').checked = S.auto;
   $('pushOn').checked = S.push;
-  $('fightBtn').hidden = !!ui.battle || S.auto;
+  $('fightBtn').hidden = !!ui.battle || S.auto || S.paused;
+  $('pauseBtn').textContent = S.paused ? '▶ Resume' : '⏸ Pause';
+  $('pauseBtn').classList.toggle('primary', S.paused);
+  $('pauseBtn').classList.toggle('ghost', !S.paused);
+  $('pausedVeil').hidden = !S.paused;
+  document.body.classList.toggle('paused', S.paused);
 }
 
 function renderBattle() {
@@ -955,7 +997,7 @@ function tick() {
   last = now;
   if (ui.faceT > 0) ui.faceT -= dt;
   const B = ui.battle;
-  if (B) {
+  if (S.paused) { /* frozen until resumed */ } else if (B) {
     let sim = dt * ui.speed;
     while (sim > 0 && !B.over) { const d = Math.min(0.05, sim); battleStep(B, d); sim -= d; }
     if (B.over) { ui.endT += dt; if (ui.endT > 1.0) endBattle(); }
@@ -978,7 +1020,7 @@ async function save() {
   try { await fetch('api/save', { method: 'PUT', headers: { 'content-type': 'application/json' }, body, keepalive: true }); } catch {}
 }
 function catchUp(seconds) {
-  if (!S.auto || seconds < 60) return;
+  if (!S.auto || S.paused || seconds < 60) return;
   ui.battle = null;
   const sum = simulateAway(S, seconds);
   if (!sum.fights) return;
@@ -1018,7 +1060,7 @@ async function load() {
   for (const id of ['slipper', 'blanket']) gainItem(S, id);
   rollShop(S);
   legend('Seb woke up, stretched, and chose violence (against socks). The journey begins.');
-  modal('hello', 'Seb’s Epic Auto Zoomies', 'Seb fights the house by himself, level after level. Fights drop loot: equip it to build Seb up, and spend treats on training and the shop. If a level is too tough he drops back to grind gear. Every few wins you pick one of 3 power-ups. He keeps going while you’re away.');
+  modal('hello', 'Seb’s Epic Auto Zoomies', 'Seb fights the house by himself, level after level. Fights drop loot: equip it to build Seb up, and spend treats on training and the shop. If a level is too tough he drops back to grind gear. Every few wins you pick one of 3 power-ups. He keeps going while you’re away, unless you pause him.');
   save();
 }
 async function refreshMood() {
@@ -1031,6 +1073,14 @@ function initUi() {
   $('heroImg').onload = () => $('hero').classList.remove('noimg');
   $('modalOk').onclick = () => { $('modal').hidden = true; };
   $('fightBtn').onclick = startBattle;
+  const togglePause = () => {
+    S.paused = !S.paused;
+    if (S.paused) { setFace('hug', 1); say('nap time'); } else { setFace('arf', 1); say('zoom!'); ui.waitT = 0.5; }
+    afterChange();
+  };
+  $('pauseBtn').onclick = togglePause;
+  $('pausedVeil').onclick = togglePause;
+  document.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'p') && e.target === document.body) { e.preventDefault(); togglePause(); } });
   $('lvlDown').onclick = () => { S.level = Math.max(1, S.level - 1); afterChange(); };
   $('lvlUp').onclick = () => { S.level = Math.min(S.best, S.level + 1); afterChange(); };
   $('lvlMax').onclick = () => { S.level = S.best; afterChange(); };
