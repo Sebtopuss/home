@@ -2,6 +2,7 @@
 
 ## 0.3.1
 
+- Pause button: freezes the game, including fights while you're away, until you press Resume.
 - Power-up pool grown from 10 to 22: Bone Armor, Vampire Nibble, Prickly Fur, Crit Crunch, Zoomie Rage,
   Slow-mo Stare, First Strike, Gotcha!, Double Bite, Power Nap, Party Hat and Certified Goofball.
 

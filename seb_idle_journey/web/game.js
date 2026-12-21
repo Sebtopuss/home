@@ -453,7 +453,7 @@ const moodBuff = () => (mood && MOODS[mood] ? MOODS[mood][1] : {});
 
 function freshState() {
   return {
-    v: 3, gold: 20, best: 1, level: 1, auto: true, push: true,
+    v: 3, gold: 20, best: 1, level: 1, auto: true, push: true, paused: false,
     items: [], equipped: [], train: { bite: 0, fluff: 0, speed: 0, sense: 0 }, shop: [], shopRolls: 0,
     powers: [], offer: null, powerWins: 0,
     album: {}, legends: [], kills: 0, fights: 0, wins: 0, savedAt: Date.now(),
@@ -785,7 +785,12 @@ function renderTop() {
   }
   $('autoFight').checked = S.auto;
   $('pushOn').checked = S.push;
-  $('fightBtn').hidden = !!ui.battle || S.auto;
+  $('fightBtn').hidden = !!ui.battle || S.auto || S.paused;
+  $('pauseBtn').textContent = S.paused ? '▶ Resume' : '⏸ Pause';
+  $('pauseBtn').classList.toggle('primary', S.paused);
+  $('pauseBtn').classList.toggle('ghost', !S.paused);
+  $('pausedVeil').hidden = !S.paused;
+  document.body.classList.toggle('paused', S.paused);
 }
 
 function renderBattle() {
@@ -992,7 +997,7 @@ function tick() {
   last = now;
   if (ui.faceT > 0) ui.faceT -= dt;
   const B = ui.battle;
-  if (B) {
+  if (S.paused) { /* frozen until resumed */ } else if (B) {
     let sim = dt * ui.speed;
     while (sim > 0 && !B.over) { const d = Math.min(0.05, sim); battleStep(B, d); sim -= d; }
     if (B.over) { ui.endT += dt; if (ui.endT > 1.0) endBattle(); }
@@ -1015,7 +1020,7 @@ async function save() {
   try { await fetch('api/save', { method: 'PUT', headers: { 'content-type': 'application/json' }, body, keepalive: true }); } catch {}
 }
 function catchUp(seconds) {
-  if (!S.auto || seconds < 60) return;
+  if (!S.auto || S.paused || seconds < 60) return;
   ui.battle = null;
   const sum = simulateAway(S, seconds);
   if (!sum.fights) return;
@@ -1055,7 +1060,7 @@ async function load() {
   for (const id of ['slipper', 'blanket']) gainItem(S, id);
   rollShop(S);
   legend('Seb woke up, stretched, and chose violence (against socks). The journey begins.');
-  modal('hello', 'Seb’s Epic Auto Zoomies', 'Seb fights the house by himself, level after level. Fights drop loot: equip it to build Seb up, and spend treats on training and the shop. If a level is too tough he drops back to grind gear. Every few wins you pick one of 3 power-ups. He keeps going while you’re away.');
+  modal('hello', 'Seb’s Epic Auto Zoomies', 'Seb fights the house by himself, level after level. Fights drop loot: equip it to build Seb up, and spend treats on training and the shop. If a level is too tough he drops back to grind gear. Every few wins you pick one of 3 power-ups. He keeps going while you’re away, unless you pause him.');
   save();
 }
 async function refreshMood() {
@@ -1068,6 +1073,14 @@ function initUi() {
   $('heroImg').onload = () => $('hero').classList.remove('noimg');
   $('modalOk').onclick = () => { $('modal').hidden = true; };
   $('fightBtn').onclick = startBattle;
+  const togglePause = () => {
+    S.paused = !S.paused;
+    if (S.paused) { setFace('hug', 1); say('nap time'); } else { setFace('arf', 1); say('zoom!'); ui.waitT = 0.5; }
+    afterChange();
+  };
+  $('pauseBtn').onclick = togglePause;
+  $('pausedVeil').onclick = togglePause;
+  document.addEventListener('keydown', (e) => { if ((e.key === ' ' || e.key === 'p') && e.target === document.body) { e.preventDefault(); togglePause(); } });
   $('lvlDown').onclick = () => { S.level = Math.max(1, S.level - 1); afterChange(); };
   $('lvlUp').onclick = () => { S.level = Math.min(S.best, S.level + 1); afterChange(); };
   $('lvlMax').onclick = () => { S.level = S.best; afterChange(); };
